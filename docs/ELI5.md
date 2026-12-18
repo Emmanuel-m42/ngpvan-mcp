@@ -93,13 +93,13 @@ uses a "token bucket": it gets 5 tickets a second, each request uses one, and wh
 empty it waits. If VAN still says "slow down" (a 429), the server waits the time VAN suggests and
 tries again.
 
-## What VAN's API can't do, and how the server is honest about it
+## How the server stays honest about what it covers
 
-- There's no "turf" in the API. Turf is usually saved lists in a folder, and VAN tells you each
-  list's doors and people. So "turf door counts" adds those up.
-- You can't read the people on a saved list directly; that needs an export job. So "Measure 3
-  results for the whole list" gets a clear "I can't do that here" instead of a guess.
-- There's no "count everyone who..." endpoint. Counts come from what VAN returns.
+- Turf is usually saved lists in a folder, and VAN tells you each list's doors and people. So
+  "turf door counts" adds those up.
+- Reading everyone on a saved list is a job for VAN's export jobs, which this server doesn't run.
+  So "Measure 3 results for the whole list" gets a clear "I can't do that here" instead of a guess.
+- Counts come from what VAN returns.
 
 ## How it's tested
 

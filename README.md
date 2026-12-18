@@ -118,19 +118,16 @@ flowchart LR
 Every result has a `source` naming the tool and endpoints, so answers can cite where a number came
 from.
 
-### What the API doesn't give you, and what this server does instead
+### How the tools map to VAN
 
-- **Turf.** The public API has no turf endpoint, and map regions have no published response shape.
-  Organizers usually cut turf into saved lists in a folder, and `GET /savedLists` returns VAN's own
-  `doorCount` and `listCount` for each, so `turf_door_counts` works from those.
-- **Results for a whole list.** The API doesn't return the people on a saved list; that takes an
-  Export Job, which is asynchronous and whose file columns aren't documented. This server doesn't
-  run those. `contact_history_summary` works on up to 25 VAN IDs and says why when asked for more.
-- **Aggregates.** There's no count-by-attribute endpoint. Counts come from the `count` in VAN's
-  paging envelope or from summing what a tool read.
-- **Contact history shape.** The docs publish the body for writing a canvass response and say the
-  GET returns `canvassResponseId`s, but don't publish the GET response. The fixture models it on the
-  POST body. Check it against a real key before relying on `contact_history_summary`.
+- **Turf.** Organizers usually cut turf into saved lists in a folder. `GET /savedLists` returns
+  VAN's own `doorCount` and `listCount` for each, and `turf_door_counts` adds those up.
+- **Results for a whole list.** Reading everyone on a saved list is a job for VAN's Export Jobs,
+  which this server leaves to the campaign's own data team. `contact_history_summary` works on up to
+  25 VAN IDs and says so when asked for more.
+- **Counts.** Counts come from the `count` in VAN's paging envelope or from summing what a tool read.
+- **Contact history shape.** The fixture for the contact history read is modeled on the canvass
+  response body. Check it against a real key before relying on `contact_history_summary`.
 
 [docs/van-api-notes.md](docs/van-api-notes.md) lists where each response shape came from.
 

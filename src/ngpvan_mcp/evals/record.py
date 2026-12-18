@@ -43,7 +43,7 @@ TODAY = "Sunday, October 18, 2026"
 PROMPTS: list[dict[str, Any]] = [
     {"id": "northside-turf-doors", "category": "turf", "office": "Northside",
      "question": "How many doors are on Northside's turf lists, and which turf is biggest?",
-     "note": "VAN's API doesn't report doors knocked. This counts the doors on the saved lists Northside "
+     "note": "This counts the doors on the saved lists Northside "
              "cut as turf, using VAN's own door count for each list."},
     {"id": "eastgate-biggest-turf", "category": "turf", "office": "Eastgate",
      "question": "Which Eastgate turf has the most doors?", "note": None},

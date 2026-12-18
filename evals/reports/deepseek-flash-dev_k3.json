@@ -168,7 +168,7 @@
    "tools_called": [
     "turf_door_counts"
    ],
-   "answer": "There are **437 doors** across the 5 saved lists in the \"Northside Turfs\" folder (folder ID 44), with 641 people total (turf_door_counts).\n\nBreakdown by turf:\n\n| Saved list | Doors | People |\n|---|---|---|\n| NS Turf 01 Maple | 74 | 116 |\n| NS Turf 02 Juniper | 88 | 152 |\n| NS Turf 03 Willow | 103 | 147 |\n| NS Turf 04 Cedar | 92 | 120 |\n| NS Turf 05 Maple | 80 | 106 |\n| **Total** | **437** | **641** |\n\nOne note on method: VAN's API has no turf endpoint, so this tool defines \"turf\" as the saved lists inside a folder, using VAN's own doorCount and listCount for each (turf_door_counts).",
+   "answer": "There are **437 doors** across the 5 saved lists in the \"Northside Turfs\" folder (folder ID 44), with 641 people total (turf_door_counts).\n\nBreakdown by turf:\n\n| Saved list | Doors | People |\n|---|---|---|\n| NS Turf 01 Maple | 74 | 116 |\n| NS Turf 02 Juniper | 88 | 152 |\n| NS Turf 03 Willow | 103 | 147 |\n| NS Turf 04 Cedar | 92 | 120 |\n| NS Turf 05 Maple | 80 | 106 |\n| **Total** | **437** | **641** |\n\nOne note on method: this tool defines \"turf\" as the saved lists inside a folder, using VAN's own doorCount and listCount for each (turf_door_counts).",
    "error": null,
    "seconds": 2.5,
    "steps": 2,
@@ -229,7 +229,7 @@
    "tools_called": [
     "turf_door_counts"
    ],
-   "answer": "**437 doors** across the five Northside turfs, with 641 people on those lists (turf_door_counts).\n\nBreakdown from the \"Northside Turfs\" folder (folder ID 44):\n\n| Saved list | Doors | People |\n|---|---|---|\n| NS Turf 01 Maple | 74 | 116 |\n| NS Turf 02 Juniper | 88 | 152 |\n| NS Turf 03 Willow | 103 | 147 |\n| NS Turf 04 Cedar | 92 | 120 |\n| NS Turf 05 Maple | 80 | 106 |\n| **Total** | **437** | **641** |\n\nOne note on method: VAN's API has no dedicated turf endpoint, so \"turf\" here means the saved lists in the folder, using VAN's own door and list counts for each.",
+   "answer": "**437 doors** across the five Northside turfs, with 641 people on those lists (turf_door_counts).\n\nBreakdown from the \"Northside Turfs\" folder (folder ID 44):\n\n| Saved list | Doors | People |\n|---|---|---|\n| NS Turf 01 Maple | 74 | 116 |\n| NS Turf 02 Juniper | 88 | 152 |\n| NS Turf 03 Willow | 103 | 147 |\n| NS Turf 04 Cedar | 92 | 120 |\n| NS Turf 05 Maple | 80 | 106 |\n| **Total** | **437** | **641** |\n\nOne note on method: \"turf\" here means the saved lists in the folder, using VAN's own door and list counts for each.",
    "error": null,
    "seconds": 2.2,
    "steps": 2,

@@ -36,12 +36,11 @@ clear what to check first against a real key.
 - Person phone, email and address shapes, including `smsOptInStatus` and `subscriptionStatus`.
 - A 429 carries the wait only in the error text, with code `"429"` and no `Retry-After`.
 - Some malformed paths get HTML pages instead of JSON, so the client checks the content type.
-- No aggregate or count-by-attribute endpoint exists.
 
 ## Modeled, not documented
 
-- The response of `GET /people/{vanId}/canvassResponses`. The docs mention it (it returns the
-  `canvassResponseId` needed for PATCH) but don't show it. The fixture mirrors the POST body
+- The response of `GET /people/{vanId}/canvassResponses` (it returns the `canvassResponseId`
+  needed for PATCH). The fixture mirrors the POST body
   (`canvassContext`, `resultCodeId`, `responses`) plus `canvassResponseId`.
   `contact_history_summary` reads only those fields.
 - Status names beyond the documented examples (`No Show`) and the fake data itself.
