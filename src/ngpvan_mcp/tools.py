@@ -408,7 +408,7 @@ async def turf_door_counts(
         "folders": out,
         "total_doors": sum(f["doors"] for f in out),
         "total_people": sum(f["people"] for f in out),
-        "note": "VAN's API has no turf endpoint. Turf here means the saved lists in a folder, "
+        "note": "Turf here means the saved lists in a folder, "
                 "with VAN's own doorCount and listCount for each.",
         "source": _src("turf_door_counts", "GET /folders", "GET /savedLists?folderId=..."),
     }

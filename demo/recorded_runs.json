@@ -36,7 +36,7 @@
    "category": "turf",
    "office": "Northside",
    "question": "How many doors are on Northside's turf lists, and which turf is biggest?",
-   "note": "VAN's API doesn't report doors knocked. This counts the doors on the saved lists Northside cut as turf, using VAN's own door count for each list.",
+   "note": "This counts the doors on the saved lists Northside cut as turf, using VAN's own door count for each list.",
    "writes_enabled": false,
    "tools_offered": [
     "check_connection",
@@ -193,7 +193,7 @@
       ],
       "total_doors": 437,
       "total_people": 641,
-      "note": "VAN's API has no turf endpoint. Turf here means the saved lists in a folder, with VAN's own doorCount and listCount for each.",
+      "note": "Turf here means the saved lists in a folder, with VAN's own doorCount and listCount for each.",
       "source": {
        "tool": "turf_door_counts",
        "endpoints": [
@@ -363,7 +363,7 @@
       ],
       "total_doors": 366,
       "total_people": 526,
-      "note": "VAN's API has no turf endpoint. Turf here means the saved lists in a folder, with VAN's own doorCount and listCount for each.",
+      "note": "Turf here means the saved lists in a folder, with VAN's own doorCount and listCount for each.",
       "source": {
        "tool": "turf_door_counts",
        "endpoints": [
