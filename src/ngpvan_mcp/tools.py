@@ -1,28 +1,42 @@
 """What each tool does, independent of MCP.
 
-Every function takes a `Toolbox` (the VAN client plus settings) and returns
-a plain dict built from an allowlist of fields. Counts and summaries come
-first; individual records only where an organizer needs them (a shift
-roster), and then with names limited by the privacy policy.
+Every function takes a `Toolbox` (the local database, the programs and the
+settings) and returns a plain dict. Tools read the database the puller
+filled and the program's roster; none of them calls VAN or waits on
+an export job.
 
-Each result names the VAN endpoints it read under `source`, so an answer
-can cite where a number came from.
+Counts include only doors in the program's precincts by accounts on its roster: the ones made in the
+system, and any a person added. Every count says so. An account made some
+other way that plainly walks with the program's people is never counted on
+its own; results name it and ask (`strays.py`).
+
+Voter VAN IDs and coordinates never leave this module. Canvassers appear by
+VAN user ID and by name as the privacy policy allows.
 """
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import json
 import secrets
+import sqlite3
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from .client import VanClient
+from . import precincts as pc
+from . import roster as r
+from . import rules as rl
+from .accounts import why_counted
 from .config import Config
-from .privacy import display_name, mask_text
+from .facts import Facts, plan_setup
+from .privacy import display_name
+from .programs import Program
+from .names import plural, strip_tag
+from .roster import LEFT_OUT, NOT_COUNTED, RULE_SET, RULE_TEXT, Attributed, DecisionError
+from .store import Store
+from .strays import tidy
 
 
 class ToolInputError(ValueError):
@@ -35,554 +49,737 @@ class WriteDisabledError(PermissionError):
 
 @dataclass
 class Toolbox:
-    van: VanClient
+    store: Store
+    programs: list[Program]
     config: Config
-    _cache: dict[str, Any] = field(default_factory=dict)
     _confirm_secret: bytes = field(default_factory=lambda: secrets.token_bytes(32))
-
-    async def cached(self, key: str, path: str, **params: Any) -> Any:
-        if key not in self._cache:
-            self._cache[key] = await self.van.get(path, **params)
-        return self._cache[key]
 
     def name(self, first: str | None, last: str | None) -> str | None:
         return display_name(first, last, self.config.names)
 
+    def counter(self) -> r.Counter:
+        # Built per call: decisions recorded since the last call must count.
+        return r.Counter(self.store, self.programs)
 
-def _src(tool: str, *endpoints: str) -> dict[str, Any]:
-    return {"tool": tool, "endpoints": list(endpoints)}
+    def facts(self, program: Program) -> Facts:
+        return Facts(self.store, program, self.programs, self.name)
 
 
-# -- connection -----------------------------------------------------------
+def _src(tool: str) -> dict[str, Any]:
+    return {"tool": tool, "data": "local database loaded from VAN's Changed Entity Export and MiniVAN exports, "
+            "with the program's roster and the decisions people made", "rule_set": RULE_SET}
 
 
-async def check_connection(tb: Toolbox) -> dict[str, Any]:
-    page = await tb.van.get("/apiKeyProfiles")
-    profile = (page.get("items") or [{}])[0]
+def _day(value: str | None, field_name: str) -> str:
+    if not value:
+        raise ToolInputError(f"{field_name} is required, as YYYY-MM-DD")
+    try:
+        return date.fromisoformat(value[:10]).isoformat()
+    except ValueError:
+        raise ToolInputError(f"{field_name} must be a date in YYYY-MM-DD form, not {value!r}") from None
+
+
+def _range(start_date: str | None, end_date: str | None) -> tuple[str, str]:
+    start = _day(start_date, "start_date")
+    end = _day(end_date, "end_date") if end_date else start
+    if end < start:
+        raise ToolInputError("end_date is before start_date")
+    return start, end
+
+
+def _rate(contacts: int, doors: int) -> float | None:
+    return round(contacts / doors, 3) if doors else None
+
+
+def resolve(tb: Toolbox, program: str | None, office: str | None) -> tuple[Program, str | None]:
+    """Find the program (by name or by one of its offices). With several programs and neither given,
+    refuse rather than add programs together."""
+    names = ", ".join(p.name for p in tb.programs)
+    if office:
+        match = [(p, o) for p in tb.programs for o in p.offices if o.lower() == office.strip().lower()]
+        if not match:
+            offices = "; ".join(f"{p.name}: {', '.join(p.offices)}" for p in tb.programs)
+            raise ToolInputError(f"no office named {office!r}. Offices by program: {offices}")
+        p, o = match[0]
+        if program and resolve(tb, program, None)[0].name != p.name:
+            raise ToolInputError(f"{o} is an office of {p.name}, not {program}")
+        return p, o
+    if program:
+        q = program.strip().lower()
+        found = [p for p in tb.programs if p.name.lower() == q] or [p for p in tb.programs if q in p.name.lower()]
+        if len(found) != 1:
+            raise ToolInputError(f"no single program matches {program!r}; programs on this server: {names}")
+        return found[0], None
+    if len(tb.programs) == 1:
+        return tb.programs[0], None
+    raise ToolInputError(f"this server tracks more than one program ({names}). Ask the person which program "
+                         "they mean; never add programs together or report the whole committee as theirs.")
+
+
+def _tally(rows: list[Attributed]) -> dict[str, Any]:
+    doors = len(rows)
+    contacts = sum(1 for a in rows if a.contact)
+    return {"doors": doors, "contacts": contacts, "contact_rate": _rate(contacts, doors)}
+
+
+def _person_name(tb: Toolbox, p: dict[str, Any] | None) -> str | None:
+    return tb.name(p.get("first_name"), p.get("last_name")) if p else None
+
+
+def _freshness(tb: Toolbox) -> dict[str, Any]:
+    last = tb.store.one("SELECT window_to, finished_at FROM pulls WHERE status = 'ok' ORDER BY pull_id DESC LIMIT 1")
+    failed = tb.store.one("SELECT finished_at, message FROM pulls WHERE status = 'failed' ORDER BY pull_id DESC LIMIT 1")
+    latest = tb.store.one("SELECT max(date_canvassed) AS t FROM contacts")
+    out = {"changes_loaded_through_utc": last["window_to"] if last else None,
+           "latest_knock_in_data": latest["t"] if latest else None}
+    if failed and (not last or (failed["finished_at"] or "") > (last["finished_at"] or "")):
+        out["last_pull_failed"] = failed["message"]
+    return out
+
+
+def _review(tb: Toolbox, p: Program, attrs: list[Attributed] | None = None,
+            office: str | None = None) -> dict[str, Any]:
+    """What the roster covers: the line every count carries."""
+    cov = r.coverage(tb.store, p)
+    cov.pop("_unreviewed")
+    if not _set_up(tb, p):   # no zeros to read as a result
+        return {"roster_not_set_up": True, "accounts_seen_in_committee": cov["accounts_seen_in_committee"],
+                "note": f"{p.name}'s roster isn't set up yet, so nothing counts; there is no count to give."}
+    out = {k: v for k, v in cov.items()}
+    n = cov["not_yet_reviewed"]
+    if attrs is not None:
+        waiting = Counter(a.row["canvassed_by"] for a in attrs if a.bucket == "unreviewed" and a.door)
+        out["program_wide_doors_by_unreviewed_accounts_in_these_dates"] = sum(waiting.values())
+        if waiting:
+            fx = tb.facts(p)
+            ask = [fx.stray(u) | {"doors_in_these_dates": k} for u, k in waiting.most_common() if u in fx.strays]
+            ask = [x for x in ask if office in (None, x["probable_office"])]
+            if ask:
+                out["ask_about"] = ask[:5]
+        out["program_wide_doors_by_maybe_accounts_in_these_dates"] = sum(1 for a in attrs if a.bucket == "maybe")
+    out["note"] = (f"Counts include only accounts on {p.name}'s roster. "
+                   + (f"{plural(n, 'account')} not on the account record {'walks' if n == 1 else 'walk'} with "
+                      f"{p.name}'s people and {'is' if n == 1 else 'are'} not reviewed yet, so not counted; "
+                      "accounts_to_review has the evidence." if n else "Nobody is waiting to be reviewed."))
+    return out
+
+
+def _precincts(tb: Toolbox, p: Program, attrs: list[Attributed], office: str | None) -> dict[str, Any]:
+    """The block that says where the counted doors were, for a program with a precinct tracker."""
+    got = pc.summary(tb.store, p, attrs, office,
+                     lambda x: _person_name(tb, x) or f"person {x.get('person_id')}")
+    return {"precincts": got} if got else {}
+
+
+def _span(start: str, end: str) -> str:
+    a, b = date.fromisoformat(start), date.fromisoformat(end)
+    if a == b:
+        return f" on {pc.day_words(start)}"
+    return f", {pc.day_words(start)} to {b.day if (a.year, a.month) == (b.year, b.month) else pc.day_words(end)}"
+
+
+def _answer_lines(p: Program, office: str | None, start: str, end: str, counted: list[Attributed],
+                  review: dict[str, Any], where: dict[str, Any], goal: int | None = None, *,
+                  training: int = 0, no_canvasser: int = 0) -> dict[str, Any]:
+    """The answer to "how did we do", ready to say: the count, what needs a person, and doors left out that an
+    organizer would look for, a short line each."""
+    c, people = _tally(counted), len({a.person["person_id"] for a in counted})
+    of = f" of a {goal:,} goal ({c['doors'] / goal:.0%})" if goal else ""
+    lines = [f"{office or p.name}{_span(start, end)}: " + (
+        f"{plural(c['doors'], 'door')}{of}, {plural(c['contacts'], 'contact')} ({c['contact_rate']:.1%}), from "
+        f"{plural(people, 'person', 'people')}." if counted else "no doors counted" + (f", against a goal of {goal:,}." if goal else "."))]
+    needs = []
+    n, here = review["not_yet_reviewed"], len(review.get("ask_about") or [])
+    if office and here:
+        needs.append(f"{plural(here, 'person', 'people')} walking with {office} {'isn' if here == 1 else 'aren'}'t reviewed yet")
+    elif n:
+        needs.append(f"{plural(n, 'account')}{f' across {p.name}' if office else ''} {'isn' if n == 1 else 'aren'}'t reviewed yet")
+    if needs:
+        lines.append(", and ".join(needs) + ".")
+    if out := ((where.get("precincts") or {}).get(pc.OUT_BUCKET) or {}).get("doors"):
+        by = f" by {office}'s people" if office else ""
+        lines.insert(1, f"{plural(out, 'door')}{by} {'was' if out == 1 else 'were'} out of target precinct, so "
+                        f"{'it doesn' if out == 1 else 'they don'}'t count.")
+    if training:
+        lines.append(f"{plural(training, 'door')} on a training list {'was' if training == 1 else 'were'} left out.")
+    if no_canvasser:
+        lines.append(f"{plural(no_canvasser, 'door')} entered with no canvasser {'does' if no_canvasser == 1 else 'do'}n't count.")
+    return {"answer_lines": lines}
+
+
+def _left_out(apart: dict[str, list[Attributed]], left: dict[str, list[Attributed]]) -> dict[str, int]:
+    return {"training": sum(a.door for a in left["excluded_training_day"]), "no_canvasser": len(apart["upload_no_canvasser"])}
+
+
+def _why_counted(tb: Toolbox, p: Program, counted: list[Attributed], office: str | None) -> dict[str, Any]:
+    """The block that says why these doors count, both halves: whose accounts were made on an office's page and who was
+    added another way, then whose precincts the doors are in."""
+    if not counted:
+        return {}
+    person = {a.row["canvassed_by"]: a.person for a in counted}
+    got = why_counted(tb.store, tb.facts(p).roster, person)
+    for x in got["added_another_way"]:
+        x["person"] = _person_name(tb, person[x["van_user_id"]])
+    if p.precincts:
+        got["doors_in_precincts_of"] = office or "the program's offices"
+        got["no_precinct_so_left_with_the_accounts_office"] = sum(a.placement == pc.UNPLACED for a in counted)
+    return {"counted_because": got}
+
+
+def _set_up(tb: Toolbox, p: Program) -> bool:
+    """A roster exists when a person saved a rule or put any account on it as ours."""
+    ros = r.Roster(tb.store, p.name)
+    return ros.rule is not None or bool(ros.ours())
+
+
+def standard_setup(tb: Toolbox, p: Program) -> dict[str, Any] | None:
+    """The standard setup offered when there's no roster: the program prefix (the configured one, else the most
+    common the account names start with) and the accounts it picks."""
+    s = rl.standard(tb.store, p.committee_id,
+                    rl.suggest(tb.store, p.committee_id, p.door_contact_types, p.matching.our_tags))
+    if s is None:
+        return None
+    fx = tb.facts(p)
+    return {"prefix": s["prefix"], "accounts_it_picks": len(s["accounts"]),
+            "doors_so_far_by_those_accounts": sum(fx.f(u).doors for u in s["accounts"]),
+            "in_words": f"accounts whose name starts with {s['prefix']}; anyone else, a person adds by hand"}
+
+
+def _not_set_up(tb: Toolbox, p: Program, office: str | None, start: str, end: str, tool: str) -> dict[str, Any]:
+    """What a results tool returns when nothing is picked yet: the state, and the standard setup, no count."""
+    offer = standard_setup(tb, p)
     return {
-        "committee": profile.get("committeeName"),
-        "database": profile.get("databaseName"),
-        "database_mode": "My Campaign" if tb.config.database_mode == 1 else "My Voters",
-        "key_has_my_voters": profile.get("hasMyVoters"),
-        "key_has_my_campaign": profile.get("hasMyCampaign"),
-        "key_type": profile.get("apiKeyTypeName"),
-        "name_policy": tb.config.names,
-        "write_tools_enabled": sorted(k for k, v in tb.config.writes.items() if v),
-        "source": _src("check_connection", "GET /apiKeyProfiles"),
+        "program": p.name, "office": office, "dates": {"from": start, "to": end},
+        "roster_not_set_up": {
+            "say_first": f"{p.name}'s roster isn't set up yet, so nothing counts and there is no count to give.",
+            "standard_setup": offer,
+            "next_step": ("Say the roster isn't set up, then offer the standard setup in one line: 'Your accounts "
+                          f"look like they use the prefix {offer['prefix']}. Want me to pick those?' If they say yes, "
+                          f"call record_roster_decision with action=rule, prefix={offer['prefix']}, dry_run=true, so "
+                          "they see the preview and tap Confirm. If you can't, they type the prefix in the Roster "
+                          "tab." if offer else
+                          "Say the roster isn't set up; the person types the program prefix in the Roster tab and "
+                          "adds anyone else by hand."),
+        },
+        "freshness": _freshness(tb),
+        "source": _src(tool),
     }
 
 
-# -- people ---------------------------------------------------------------
-
-
-def _voting_city(person: dict[str, Any]) -> str | None:
-    for addr in person.get("addresses") or []:
-        if addr.get("type") == "Voting" or addr.get("isBest"):
-            return addr.get("city")
+def _say_first(tb: Toolbox, p: Program, attrs: list[Attributed], review: dict[str, Any]) -> str | None:
+    """A short line to lead with when unreviewed accounts did enough of these days' doors to change the picture
+    (a fifth or more of the program's counted doors plus theirs)."""
+    counted = sum(1 for a in attrs if a.counted)
+    waiting = review.get("program_wide_doors_by_unreviewed_accounts_in_these_dates") or 0
+    if waiting and waiting * 5 >= counted + waiting:
+        return (f"Program wide, across all of {p.name}, {waiting} doors on these days are by accounts not reviewed yet that "
+                f"walk with your people, next to {counted} counted program wide, so the count may be low until they're "
+                "reviewed.")
     return None
 
 
-async def search_people(
-    tb: Toolbox,
-    first_name: str | None = None,
-    last_name: str | None = None,
-    city: str | None = None,
-    zip_code: str | None = None,
-    limit: int = 10,
-) -> dict[str, Any]:
-    if not any((first_name, last_name, city, zip_code)):
-        raise ToolInputError("give at least one of first_name, last_name, city or zip_code")
-    if tb.config.names == "none" and (first_name or last_name):
-        raise ToolInputError("name search is turned off on this server (privacy.names = none)")
-    limit = max(1, min(limit, tb.config.limits.max_items))
-    items, count = await tb.van.get_paged(
-        "/people",
-        limit=limit,
-        page_size=limit,
-        firstName=first_name,
-        lastName=last_name,
-        city=city,
-        zipOrPostalCode=zip_code,
-        **{"$expand": "addresses"},
-    )
-    people = [
-        {"van_id": p.get("vanId"), "name": tb.name(p.get("firstName"), p.get("lastName")), "city": _voting_city(p)}
-        for p in items
-    ]
+def _sentence(program: Program, start: str, end: str, counted: list[Attributed],
+              apart: dict[str, list[Attributed]], wide: dict[str, list[Attributed]],
+              left: dict[str, list[Attributed]], committee_doors: int, office: str | None,
+              review: dict[str, Any]) -> str:
+    who = f"{program.name} {office}" if office else program.name
+    when = start if start == end else f"{start} to {end}"
+    text = (f"{who}, {when}: {len(counted)} doors counted, all by accounts on the roster"
+            + (f" in {office or 'its offices'}{chr(39) + 's' if office else chr(39)} precincts" if program.precincts else "") +
+            f" ({len({a.person['person_id'] for a in counted})} people).")
+    shown = [f"{len(v)} {k.replace('_', ' ')}" for k, v in apart.items() if v]
+    if shown:
+        text += " Not counted: " + ", ".join(shown) + "."
+    program_wide = [f"{len(v)} {k.replace('_', ' ')}" for k, v in wide.items() if v]
+    if program_wide:
+        text += (f" Also not counted, program wide and not {office}'s (these accounts have no office yet): "
+                 + ", ".join(program_wide) + ".")
+    out = [f"{len(v)} {k.replace('_', ' ')}" for k, v in left.items() if v]
+    if out:
+        text += " Left out: " + ", ".join(out) + "."
+    text += (f" The whole committee (every program, vendor, volunteer and client login) knocked {committee_doors} "
+             f"doors on the same days; that is context, not {program.name}'s count.")
+    n = review["not_yet_reviewed"]
+    if n:
+        text += (f" {plural(n, 'account')} {'walks' if n == 1 else 'walk'} with {program.name}'s people and "
+                 f"{'is' if n == 1 else 'are'} not yet reviewed, so "
+                 f"{'it isn' if n == 1 else 'they aren'}'t counted.")
+    return text
+
+
+def _split(attrs: list[Attributed], office: str | None):
+    """Counted, not counted and left out rows for a program or one office. In an office's view, accounts
+    with no person on the roster (unreviewed, maybe, not ours, another program's) have no office, so
+    their rows go to `wide`: program wide, never the office's."""
+    # a door out of target precinct has no office; it's shown with the office of the account that knocked it
+    in_office = (lambda a: (a.account_office if a.bucket == pc.OUT_BUCKET else a.office) == office) if office else (
+        lambda a: True)
+    counted = [a for a in attrs if a.counted and in_office(a)]
+    apart = {k: [a for a in attrs if a.bucket == k and in_office(a) and (a.person is not None or not office)]
+             for k in NOT_COUNTED}
+    wide = {k: [a for a in attrs if a.bucket == k and a.person is None] for k in NOT_COUNTED} if office else {}
+    left = {k: [a for a in attrs if a.bucket == k and in_office(a)] for k in LEFT_OUT}
+    committee = [a for a in attrs if a.door and a.bucket not in ("deleted", "retracted")]
+    return counted, apart, wide, left, committee
+
+
+def _wide_note(program: Program, office: str) -> str:
+    return (f"These accounts have no office yet, so these doors are program wide, across all of {program.name}, "
+            f"not {office}'s. Don't report them as {office}'s doors.")
+
+
+# -- status -------------------------------------------------------------
+
+
+async def data_status(tb: Toolbox) -> dict[str, Any]:
+    committees = tb.store.lookup("committee")
+    pulls = tb.store.rows("SELECT pull_id, window_from, window_to, status, rows, deletions, files_expire, finished_at "
+                          "FROM pulls ORDER BY pull_id DESC LIMIT 5")
+    span = tb.store.one("SELECT min(canvass_date) AS first, max(canvass_date) AS last, count(*) AS n FROM contacts")
+    modes = tb.store.lookup("database_mode")
+    key_committees = set(committees)
+    off = [p.name for p in tb.programs if key_committees and p.committee_id not in key_committees]
+    key = {"committee": {str(k): v for k, v in committees.items()},
+           "database_mode": {str(k): v for k, v in modes.items()},
+           "note": "Only rows whose CommitteeID is a program's own committee are counted; rows from any other "
+                   "committee the key can see are left outside every count."}
+    if off:
+        key["warning"] = (f"{', '.join(off)} is set to a committee other than the key's; check the config. Its "
+                          "counts will be empty or wrong until it matches.")
     return {
-        "total_matches": count if count is not None else len(people),
-        "returned": len(people),
-        "people": people,
-        "note": "Matches are name/city prefixes, so check the candidates before acting on one.",
-        "source": _src("search_people", "GET /people"),
+        "committee": {str(k): v for k, v in committees.items()},
+        "api_key_context": key,
+        "programs": [{"name": p.name, "offices": list(p.offices), "door_contact_types": list(p.door_contact_types),
+                      "contacted_results": list(p.contacted_results),
+                      "doors_per_canvasser_day": p.doors_per_canvasser_day,
+                      "account_pages": p.account_pages or None,
+                      "precinct_tracker": {o: list(x) for o, x in p.precincts.items()} or None,
+                      "roster_review": _review(tb, p)} for p in tb.programs],
+        "data": {"contact_history_rows": span["n"] if span else 0, "first_canvass_date": span["first"] if span else None,
+                 "last_canvass_date": span["last"] if span else None} | _freshness(tb),
+        "recent_pulls": pulls,
+        "rule_set": RULE_SET,
+        "rules": RULE_TEXT,
+        "source": _src("data_status"),
     }
 
 
-async def get_person(tb: Toolbox, van_id: int) -> dict[str, Any]:
-    p = await tb.van.get(f"/people/{int(van_id)}", **{"$expand": "phones,emails,addresses"})
-    phones = p.get("phones") or []
-    emails = p.get("emails") or []
-    addresses = p.get("addresses") or []
-    cells = [ph for ph in phones if (ph.get("phoneType") == "Cell" or ph.get("deviceType") == "Cell")]
-    best_cell = cells[0] if cells else None
-    voting = next((a for a in addresses if a.get("type") == "Voting"), addresses[0] if addresses else None)
-    return {
-        "van_id": p.get("vanId"),
-        "name": tb.name(p.get("firstName"), p.get("lastName")),
-        "city": voting.get("city") if voting else None,
-        "state": voting.get("stateOrProvince") if voting else None,
-        "contact_on_file": {
-            "has_phone": bool(phones),
-            "has_cell_phone": bool(cells),
-            "sms_opt_in": best_cell.get("smsOptInStatus") if best_cell else None,
-            "has_email": bool(emails),
-            "email_subscribed": any(e.get("subscriptionStatus") == "S" for e in emails),
-            "has_address": bool(addresses),
-        },
-        "is_deceased": p.get("isDeceased"),
-        "note": "Phone numbers, emails, street addresses and birth dates are not returned by this server.",
-        "source": _src("get_person", f"GET /people/{int(van_id)}?$expand=phones,emails,addresses"),
+# -- counts -------------------------------------------------------------
+
+
+async def program_results(tb: Toolbox, start_date: str, end_date: str | None = None, program: str | None = None,
+                          office: str | None = None, group_by: str = "none", person: str | None = None) -> dict[str, Any]:
+    if group_by == "canvasser":
+        group_by = "person"
+    if group_by not in ("none", "office", "person", "day"):
+        raise ToolInputError("group_by must be none, office, person or day")
+    p, office = resolve(tb, program, office)
+    start, end = _range(start_date, end_date)
+    if not _set_up(tb, p):
+        return _not_set_up(tb, p, office, start, end, "program_results")
+    if (person or "").strip():
+        return _one_person(tb, p, person.strip(), start, end, group_by)
+    attrs = tb.counter().classify(p.name, start, end)
+    counted, apart, wide, left, committee = _split(attrs, office)
+    review = _review(tb, p, attrs, office)
+    where = _precincts(tb, p, attrs, office)
+    result: dict[str, Any] = {
+        "program": p.name,
+        "office": office,
+        "dates": {"from": start, "to": end},
+        **({"say_first": first} if (first := _say_first(tb, p, attrs, review)) else {}),
+        **_answer_lines(p, office, start, end, counted, review, where, **_left_out(apart, left)),
+        "counted": _tally(counted) | {"people": len({a.person["person_id"] for a in counted})},
+        "not_counted": {k: len(v) for k, v in apart.items()},
+        **({"not_counted_program_wide": {k: len(v) for k, v in wide.items()} | {"note": _wide_note(p, office)}}
+           if office else {}),
+        "left_out": {k: len(v) for k, v in left.items()},
+        "committee_context": {"committee_doors_everyone": len(committee),
+                              "note": f"Context only: every program, vendor, volunteer and client login in the "
+                                      f"committee, not {p.name}'s work."},
+        **_why_counted(tb, p, counted, office),
+        **where,
+        "roster_review": review,
+        "how_counted": _sentence(p, start, end, counted, apart, wide, left, len(committee), office, review)
+        + (f" {where['precincts']['in_words']}" if where else ""),
+        "freshness": _freshness(tb),
+        "source": _src("program_results"),
     }
+    if group_by != "none":
+        result["groups"] = _groups(tb, p, office, attrs if group_by == "person" else counted, group_by, start, end)
+    return result
 
 
-async def person_activist_codes(tb: Toolbox, van_id: int) -> dict[str, Any]:
-    items, count = await tb.van.get_paged(
-        f"/people/{int(van_id)}/activistCodes", limit=tb.config.limits.max_items
-    )
-    return {
-        "van_id": int(van_id),
-        "count": count if count is not None else len(items),
-        "activist_codes": [
-            {"id": a.get("activistCodeId"), "name": a.get("activistCodeName"),
-             "date_applied": (a.get("dateCanvassed") or a.get("dateCreated") or "")[:10] or None}
-            for a in items
-        ],
-        "source": _src("person_activist_codes", f"GET /people/{int(van_id)}/activistCodes"),
-    }
-
-
-async def person_signups(tb: Toolbox, van_id: int) -> dict[str, Any]:
-    items, count = await tb.van.get_paged("/signups", limit=tb.config.limits.max_items, vanId=int(van_id))
-    return {
-        "van_id": int(van_id),
-        "count": count if count is not None else len(items),
-        "signups": [
-            {"event_id": (s.get("event") or {}).get("eventId"), "event": (s.get("event") or {}).get("name"),
-             "shift": (s.get("shift") or {}).get("name"), "start": s.get("startTimeOverride"),
-             "role": (s.get("role") or {}).get("name"), "status": (s.get("status") or {}).get("name")}
-            for s in items
-        ],
-        "source": _src("person_signups", f"GET /signups?vanId={int(van_id)}"),
-    }
-
-
-async def _survey_lookup(tb: Toolbox) -> tuple[dict[int, str], dict[int, str]]:
-    page = await tb.cached("sq", "/surveyQuestions", statuses="Active,Archived,Inactive", **{"$top": 200})
-    questions, responses = {}, {}
-    for q in page.get("items") or []:
-        questions[q["surveyQuestionId"]] = q.get("name")
-        for r in q.get("responses") or []:
-            responses[r["surveyResponseId"]] = r.get("name")
-    return questions, responses
-
-
-async def _code_lookup(tb: Toolbox) -> tuple[dict[int, str], dict[int, str]]:
-    results = await tb.cached("rc", "/canvassResponses/resultCodes")
-    contacts = await tb.cached("ct", "/canvassResponses/contactTypes")
-    return ({r["resultCodeId"]: r["name"] for r in results}, {c["contactTypeId"]: c["name"] for c in contacts})
-
-
-async def contact_history_summary(
-    tb: Toolbox, van_ids: list[int], since: str | None = None
-) -> dict[str, Any]:
-    cap = tb.config.limits.max_people_per_history_call
-    ids = list(dict.fromkeys(int(v) for v in van_ids))
-    if not ids:
-        raise ToolInputError("give at least one van_id")
-    if len(ids) > cap:
-        raise ToolInputError(
-            f"at most {cap} people per call; for a whole list, use an Export Job in VAN "
-            "(this server doesn't run those)"
-        )
-    since_d = date.fromisoformat(since) if since else None
-    result_names, contact_names = await _code_lookup(tb)
-    q_names, r_names = await _survey_lookup(tb)
-    by_type: Counter[str] = Counter()
-    by_result: Counter[str] = Counter()
-    survey: dict[str, Counter[str]] = defaultdict(Counter)
-    people = []
-    attempts = 0
-    for vid in ids:
-        items, _ = await tb.van.get_paged(f"/people/{vid}/canvassResponses", limit=200)
-        person_attempts = 0
-        last = None
-        for item in items:
-            ctx = item.get("canvassContext") or {}
-            day = ctx.get("dateCanvassed")
-            if since_d and day and date.fromisoformat(day[:10]) < since_d:
-                continue
-            person_attempts += 1
-            by_type[contact_names.get(ctx.get("contactTypeId"), f"type {ctx.get('contactTypeId')}")] += 1
-            if item.get("resultCodeId") is not None:
-                by_result[result_names.get(item["resultCodeId"], f"result {item['resultCodeId']}")] += 1
-            else:
-                by_result["Canvassed"] += 1
-            for r in item.get("responses") or []:
-                if r.get("type") == "SurveyResponse":
-                    qn = q_names.get(r.get("surveyQuestionId"), f"question {r.get('surveyQuestionId')}")
-                    survey[qn][r_names.get(r.get("surveyResponseId"), f"response {r.get('surveyResponseId')}")] += 1
-            last = max(last or "", (day or "")[:10]) or last
-        attempts += person_attempts
-        people.append({"van_id": vid, "attempts": person_attempts, "last_attempt": last})
-    return {
-        "people_checked": len(ids),
-        "people_reached": sum(1 for p in people if p["attempts"]),
-        "total_attempts": attempts,
-        "by_contact_type": dict(by_type.most_common()),
-        "by_result": dict(by_result.most_common()),
-        "survey_responses": {q: dict(c.most_common()) for q, c in survey.items()},
-        "per_person": people,
-        "since": since,
-        "source": _src("contact_history_summary", "GET /people/{vanId}/canvassResponses",
-                       "GET /canvassResponses/resultCodes", "GET /canvassResponses/contactTypes",
-                       "GET /surveyQuestions"),
-    }
-
-
-# -- events ---------------------------------------------------------------
-
-
-def _iso(day: str, name: str) -> date:
-    try:
-        return date.fromisoformat(day)
-    except ValueError:
-        raise ToolInputError(f"{name} must be a date like 2026-10-19") from None
-
-
-async def list_events(
-    tb: Toolbox, start_date: str, end_date: str | None = None, event_type: str | None = None
-) -> dict[str, Any]:
-    start = _iso(start_date, "start_date")
-    end = _iso(end_date, "end_date") if end_date else start
-    if end < start:
-        raise ToolInputError("end_date is before start_date")
-    if (end - start).days > 92:
-        raise ToolInputError("pick a range of three months or less")
-    # VAN's startingAfter and startingBefore both exclude the date given,
-    # so an inclusive range needs one day of padding on each side.
-    items, count = await tb.van.get_paged(
-        "/events",
-        limit=tb.config.limits.max_items,
-        page_size=50,
-        startingAfter=(start - timedelta(days=1)).isoformat(),
-        startingBefore=(end + timedelta(days=1)).isoformat(),
-        **{"$expand": "shifts,locations"},
-    )
-    if event_type:
-        items = [e for e in items if ((e.get("eventType") or {}).get("name") or "").lower() == event_type.lower()]
-    events = []
-    for e in items:
-        events.append({
-            "event_id": e.get("eventId"),
-            "name": e.get("name"),
-            "type": (e.get("eventType") or {}).get("name"),
-            "date": (e.get("startDate") or "")[:10],
-            "start": e.get("startDate"),
-            "end": e.get("endDate"),
-            "location": ", ".join(loc.get("name", "") for loc in e.get("locations") or []) or None,
-            "description": mask_text(e.get("description") or "") or None,
-            "shifts": [
-                {"shift_id": s.get("eventShiftId"), "name": s.get("name"), "start": s.get("startTime"),
-                 "end": s.get("endTime")}
-                for s in e.get("shifts") or []
-            ],
-        })
-    return {
-        "from": start.isoformat(),
-        "to": end.isoformat(),
-        "count": len(events),
-        "events": events,
-        "source": _src("list_events", "GET /events"),
-    }
-
-
-COMMITTED = ("Scheduled", "Confirmed", "Walk In", "Completed")
-
-
-async def event_signups_summary(
-    tb: Toolbox, event_id: int, shift: str | None = None, include_roster: bool = True
-) -> dict[str, Any]:
-    event = await tb.van.get(f"/events/{int(event_id)}", **{"$expand": "shifts"})
-    rows, _ = await tb.van.get_paged("/signups", limit=1000, page_size=200, eventId=int(event_id))
-    shifts = event.get("shifts") or []
-    if shift:
-        want = shift.strip().lower()
-        matched = [s for s in shifts if str(s.get("eventShiftId")) == want or (s.get("name") or "").lower() == want]
-        if not matched:
-            names = ", ".join(f"{s.get('name')} ({s.get('eventShiftId')})" for s in shifts)
-            raise ToolInputError(f"no shift {shift!r} on this event; shifts are: {names}")
-        keep = {s["eventShiftId"] for s in matched}
-        rows = [r for r in rows if (r.get("shift") or {}).get("eventShiftId") in keep]
-        shifts = matched
-    out_shifts = []
-    for s in shifts:
-        srows = [r for r in rows if (r.get("shift") or {}).get("eventShiftId") == s.get("eventShiftId")]
-        statuses = Counter((r.get("status") or {}).get("name") for r in srows)
-        entry: dict[str, Any] = {
-            "shift_id": s.get("eventShiftId"),
-            "name": s.get("name"),
-            "start": s.get("startTime"),
-            "end": s.get("endTime"),
-            "signed_up": len(srows),
-            "committed": sum(statuses[k] for k in COMMITTED),
-            "by_status": dict(statuses.most_common()),
-        }
-        if include_roster:
-            entry["roster"] = [
-                {"van_id": (r.get("person") or {}).get("vanId"),
-                 "name": tb.name((r.get("person") or {}).get("firstName"), (r.get("person") or {}).get("lastName")),
-                 "role": (r.get("role") or {}).get("name"), "status": (r.get("status") or {}).get("name")}
-                for r in sorted(srows, key=lambda r: ((r.get("status") or {}).get("name") or "",
-                                                     (r.get("person") or {}).get("lastName") or ""))
-            ]
-        out_shifts.append(entry)
-    all_status = Counter((r.get("status") or {}).get("name") for r in rows)
-    return {
-        "event_id": event.get("eventId"),
-        "event": event.get("name"),
-        "date": (event.get("startDate") or "")[:10],
-        "signed_up": len(rows),
-        "committed": sum(all_status[k] for k in COMMITTED),
-        "by_status": dict(all_status.most_common()),
-        "shifts": out_shifts,
-        "note": "committed counts Scheduled, Confirmed, Walk In and Completed; Invited and Declined are not committed.",
-        "source": _src("event_signups_summary", f"GET /events/{int(event_id)}", f"GET /signups?eventId={int(event_id)}"),
-    }
-
-
-# -- lists and turf -------------------------------------------------------
-
-
-async def list_folders(tb: Toolbox) -> dict[str, Any]:
-    items, count = await tb.van.get_paged("/folders", limit=tb.config.limits.max_items)
-    return {
-        "count": count if count is not None else len(items),
-        "folders": [{"folder_id": f.get("folderId"), "name": f.get("name")} for f in items],
-        "source": _src("list_folders", "GET /folders"),
-    }
-
-
-async def turf_door_counts(
-    tb: Toolbox, folder_id: int | None = None, folder_name: str | None = None
-) -> dict[str, Any]:
-    folders, _ = await tb.van.get_paged("/folders", limit=200)
-    if folder_name and folder_id is None:
-        want = folder_name.strip().lower()
-        hits = [f for f in folders if want in (f.get("name") or "").lower()]
+def _one_person(tb: Toolbox, p: Program, asked: str, start: str, end: str, group_by: str) -> dict[str, Any]:
+    """One canvasser's doors, all their accounts together and whichever office got each. Everything in it is about them:
+    the lines, why their doors count, the warnings for lists they knocked on, and the question about their account."""
+    fx = tb.facts(p)
+    ros = fx.roster
+    words = " ".join(asked.lower().split())
+    full = lambda x: f"{x['first_name'] or ''} {x['last_name'] or ''}".strip().lower()  # noqa: E731
+    hits = [u for u in sorted(fx.seen | set(ros.rows)) if _matches(fx, u, asked)
+            or ((x := ros.person(u)) and words in (full(x), fx.person_name(x).lower(), (x["first_name"] or "").lower()))]
+    people = {x["person_id"]: x for u in hits if (x := ros.person(u))}
+    if len(people) > 1 or (not people and len(hits) != 1):
         if not hits:
-            raise ToolInputError(
-                f"no folder matching {folder_name!r}; folders are: " + ", ".join(f.get("name", "") for f in folders)
-            )
-        if len(hits) > 1:
-            raise ToolInputError("more than one folder matches: " + ", ".join(f.get("name", "") for f in hits))
-        folder_id = hits[0]["folderId"]
-    targets = [f for f in folders if folder_id is None or f.get("folderId") == folder_id]
-    if folder_id is not None and not targets:
-        raise ToolInputError(f"no folder with id {folder_id}")
+            raise ToolInputError(f"No account in the committee matches {asked!r}. find_accounts can look for part of the name")
+        some = [f"{fx.who(u)} (VAN user {u})" for u in hits[:8]]
+        raise ToolInputError(f"{asked!r} matches {len(hits)} accounts: {', '.join(some)}. Ask which one, or pass the VAN user ID")
+    attrs = tb.counter().classify(p.name, start, end)
+    if not people:              # an account nobody has put on the roster: nothing of theirs counts
+        (uid,) = hits
+        ask = [fx.stray(uid) | {"doors_in_these_dates": sum(a.door for a in attrs if a.row["canvassed_by"] == uid)}] \
+            if uid in fx.strays else []
+        return {"program": p.name, "person": fx.name(uid), "van_user_ids": [uid], "dates": {"from": start, "to": end},
+                "answer_lines": [_standing_line(p, fx, uid)], "counted": _tally([]),
+                "roster_review": {"ask_about": ask} if ask else {}, "freshness": _freshness(tb), "source": _src("program_results")}
+    ((pid, who),) = people.items()
+    uids, name = set(ros.accounts_of.get(pid, [])), _person_name(tb, who)
+    mine = [a for a in attrs if a.row["canvassed_by"] in uids]
+    counted, apart, _, left, _ = _split(mine, None)
+    by = Counter(a.office for a in counted)
+    out = len(apart[pc.OUT_BUCKET])
+    c = _tally(counted)
+    lines = [f"{name}{_span(start, end)}: " + (f"{plural(c['doors'], 'door')}, {plural(c['contacts'], 'contact')} "
+                                              f"({c['contact_rate']:.1%})." if counted else "no doors counted.")]
+    if len(by) == 1:
+        lines.append(f"{'It counts' if c['doors'] == 1 else 'They count'} for {next(iter(by))}.")
+    elif by:
+        lines.append(pc.and_([f"{k} {'counts' if k == 1 else 'count'} for {o}" for o, k in by.most_common()]) + ".")
+    if out:
+        lines.append(f"{plural(out, 'door')} {'was' if out == 1 else 'were'} out of target precinct, so "
+                     f"{'it doesn' if out == 1 else 'they don'}'t count.")
+    if k := _left_out(apart, left)["training"]:
+        lines.append(f"{plural(k, 'door')} on a training list {'was' if k == 1 else 'were'} left out.")
+    where = pc.summary(tb.store, p, attrs, None, lambda x: _person_name(tb, x) or f"person {x.get('person_id')}", uids=uids)
+    review = {k: v for k, v in _review(tb, p).items() if k != "ask_about"}
+    why = _why_counted(tb, p, counted, None)
+    if why and p.precincts:
+        why["counted_because"]["doors_in_precincts_of"] = [o for o in p.offices if any(
+            a.office == o and a.placement != pc.UNPLACED for a in counted)]
+    result = {"program": p.name, "person": name, "van_user_ids": sorted(uids), "office_of_their_account": who["office"],
+              "dates": {"from": start, "to": end}, "answer_lines": lines,
+              "counted": c | {"for_office": dict(by.most_common())},
+              "not_counted": {k: len(v) for k, v in apart.items() if v}, "left_out": {k: len(v) for k, v in left.items() if v},
+              **why, **({"precincts": where} if where else {}), "roster_review": review,
+              "note": f"Everything here is {name}'s alone, whichever office got the doors. The rest of the program isn't in it.",
+              "freshness": _freshness(tb), "source": _src("program_results")}
+    if group_by in ("office", "day"):
+        result["groups"] = _groups(tb, p, None, counted, group_by, start, end)
+    return result
+
+
+def _groups(tb: Toolbox, p: Program, office: str | None, counted: list[Attributed], group_by: str, start: str,
+            end: str) -> list[dict[str, Any]]:
+    buckets: dict[Any, list[Attributed]] = defaultdict(list)
+    if group_by == "office":
+        for o in ([office] if office else p.offices):
+            buckets[o] = []
+        for a in counted:
+            buckets[a.office].append(a)
+        return [{"office": k} | _tally(v) for k, v in buckets.items()]
+    if group_by == "day":
+        d = date.fromisoformat(start)
+        while d.isoformat() <= end:
+            buckets[d.isoformat()] = []
+            d += timedelta(days=1)
+        for a in counted:
+            buckets[a.row["canvass_date"]].append(a)
+        return [{"date": k} | _tally(v) for k, v in sorted(buckets.items())]
+    return _by_person(tb, p, office, counted)
+
+
+def _by_person(tb: Toolbox, p: Program, office: str | None, attrs: list[Attributed]) -> list[dict[str, Any]]:
+    """Every canvasser on the roster (all of a person's accounts together), including people with no knocks. A person
+    has credit for every door that counts, whichever office's precincts it was in, with `counted_for_another_office`
+    saying how many, and their doors out of target precinct beside it. An office's list also has the people of other
+    offices who knocked in its precincts, with only those doors."""
+    ros = r.Roster(tb.store, p.name)
+    rows: dict[int, list[Attributed]] = defaultdict(list)
+    off: Counter = Counter()
+    for a in attrs:
+        if a.counted:
+            rows[a.person["person_id"]].append(a)
+        elif a.bucket == pc.OUT_BUCKET:
+            off[a.person["person_id"]] += 1
     out = []
-    for f in targets:
-        lists, _ = await tb.van.get_paged("/savedLists", limit=200, page_size=200, folderId=f["folderId"])
-        out.append({
-            "folder_id": f["folderId"],
-            "folder": f.get("name"),
-            "lists": len(lists),
-            "doors": sum(int(sl.get("doorCount") or 0) for sl in lists),
-            "people": sum(int(sl.get("listCount") or 0) for sl in lists),
-            "saved_lists": [
-                {"saved_list_id": sl.get("savedListId"), "name": sl.get("name"),
-                 "doors": sl.get("doorCount"), "people": sl.get("listCount")}
-                for sl in lists
-            ],
-        })
-    return {
-        "folders": out,
-        "total_doors": sum(f["doors"] for f in out),
-        "total_people": sum(f["people"] for f in out),
-        "note": "Turf here means the saved lists in a folder, "
-                "with VAN's own doorCount and listCount for each.",
-        "source": _src("turf_door_counts", "GET /folders", "GET /savedLists?folderId=..."),
-    }
+    for pid, person in ros.people.items():
+        if person["role"] != "canvasser" and pid not in rows and not off[pid]:
+            continue
+        if office and person["office"] != office:
+            continue
+        mine = rows.get(pid, [])
+        out.append({"person": _person_name(tb, person), "person_id": pid, "office": person["office"],
+                    "van_user_ids": sorted(ros.accounts_of.get(pid, [])),
+                    "days_worked": len({a.row["canvass_date"] for a in mine})} | _tally(mine)
+                   | ({"counted_for_another_office": dict(away)} if (away := Counter(
+                       a.office for a in mine if a.office != a.account_office)) else {})
+                   | ({pc.OUT_BUCKET: off[pid]} if off[pid] else {}))
+    for pid, mine in rows.items():        # people of other offices who knocked in this one's precincts
+        here = [a for a in mine if office and a.office == office != a.account_office]
+        if here:
+            out.append({"person": _person_name(tb, ros.people[pid]), "person_id": pid,
+                        "knocked_here_from": here[0].account_office} | _tally(here))
+    return sorted(out, key=lambda g: (-g["doors"], str(g["person"])))
 
 
-# -- codes and questions --------------------------------------------------
+async def goal_progress(tb: Toolbox, start_date: str, end_date: str | None = None, program: str | None = None,
+                        office: str | None = None) -> dict[str, Any]:
+    p, office = resolve(tb, program, office)
+    start, end = _range(start_date, end_date)
+    if not _set_up(tb, p):
+        return _not_set_up(tb, p, office, start, end, "goal_progress")
+    attrs = tb.counter().classify(p.name, start, end)
+    counted, apart, _, left, _ = _split(attrs, office)
+    goals = tb.store.rows("SELECT office, date, doors FROM goals WHERE program = ? AND date BETWEEN ? AND ?",
+                          p.name, start, end)
+    goal_of = {(g["office"], g["date"]): g["doors"] for g in goals}
+    done: Counter = Counter((a.office, a.row["canvass_date"]) for a in counted)
+    contacts: Counter = Counter((a.office, a.row["canvass_date"]) for a in counted if a.contact)
+    offices = [office] if office else list(p.offices)
+    days = sorted({d for _, d in goal_of} | {d for _, d in done})
+    rows = []
+    for o in offices:
+        for d in days:
+            g = goal_of.get((o, d))
+            n = done.get((o, d), 0)
+            if g is None and not n:
+                continue
+            rows.append({"office": o, "date": d, "doors": n, "contacts": contacts.get((o, d), 0),
+                         "contact_rate": _rate(contacts.get((o, d), 0), n), "door_goal": g,
+                         "share_of_goal": round(n / g, 3) if g else None})
+    totals = []
+    for o in offices:
+        mine = [x for x in rows if x["office"] == o]
+        g = sum(x["door_goal"] or 0 for x in mine)
+        n = sum(x["doors"] for x in mine)
+        totals.append({"office": o, "doors": n, "door_goal": g or None, "share_of_goal": round(n / g, 3) if g else None})
+    review = _review(tb, p, attrs, office)
+    first = _say_first(tb, p, attrs, review)
+    where = _precincts(tb, p, attrs, office)
+    goal = sum(t["door_goal"] or 0 for t in totals) or None
+    return {"program": p.name, "office": office, "dates": {"from": start, "to": end},
+            **({"say_first": first} if first else {}),
+            **_answer_lines(p, office, start, end, counted, review, where, goal, **_left_out(apart, left)), "by_office_and_day": rows,
+            "totals": totals, **_why_counted(tb, p, counted, office), **where, "roster_review": review,
+            "note": "Doors are those knocked by accounts on the roster in each office's precincts (program_results shows what "
+                    "wasn't counted). Goals come from the program's goal file.",
+            "freshness": _freshness(tb), "source": _src("goal_progress")}
 
 
-async def list_survey_questions(
-    tb: Toolbox, include_archived: bool = False, name: str | None = None
-) -> dict[str, Any]:
-    statuses = "Active,Archived,Inactive" if include_archived else "Active"
-    items, count = await tb.van.get_paged(
-        "/surveyQuestions", limit=tb.config.limits.max_items, statuses=statuses, name=name
-    )
-    return {
-        "count": count if count is not None else len(items),
-        "survey_questions": [
-            {"id": q.get("surveyQuestionId"), "name": q.get("name"), "type": q.get("type"), "cycle": q.get("cycle"),
-             "status": q.get("status"), "script": q.get("scriptQuestion"),
-             "responses": [{"id": r.get("surveyResponseId"), "name": r.get("name")} for r in q.get("responses") or []]}
-            for q in items
-        ],
-        "source": _src("list_survey_questions", "GET /surveyQuestions"),
-    }
+async def canvasser_pace(tb: Toolbox, start_date: str, end_date: str | None = None, program: str | None = None,
+                         office: str | None = None) -> dict[str, Any]:
+    p, office = resolve(tb, program, office)
+    start, end = _range(start_date, end_date)
+    if not p.doors_per_canvasser_day:
+        raise ToolInputError(f"{p.name} has no doors_per_canvasser_day set, so there is no pace to compare against")
+    if not _set_up(tb, p):
+        return _not_set_up(tb, p, office, start, end, "canvasser_pace")
+    attrs = tb.counter().classify(p.name, start, end)
+    target = p.doors_per_canvasser_day
+    rows, none = [], []
+    for g in _by_person(tb, p, office, attrs):
+        if "knocked_here_from" in g:      # their pace is with their own office
+            continue
+        if not g["doors"]:
+            none.append({k: g[k] for k in ("person", "person_id", "office", "van_user_ids", pc.OUT_BUCKET) if k in g})
+            continue
+        per_day = round(g["doors"] / g["days_worked"], 1)
+        rows.append({k: g[k] for k in ("person", "person_id", "office", "van_user_ids", "doors", "days_worked", pc.OUT_BUCKET)
+                     if k in g}
+                    | {"doors_per_day_worked": per_day, "behind_pace": per_day < target})
+    rows.sort(key=lambda x: x["doors_per_day_worked"])
+    return {"program": p.name, "office": office, "dates": {"from": start, "to": end},
+            "pace_target_doors_per_day_worked": target,
+            "behind_pace": [x for x in rows if x["behind_pace"]],
+            "on_pace": [x for x in rows if not x["behind_pace"]],
+            "roster_people_with_no_knocks": none,
+            "roster_review": _review(tb, p, attrs, office),
+            "note": "Pace is a person's counted doors (all their accounts together, in any office's precincts) divided by days "
+                    "with at least one counted door. Doors out of target precinct don't count; each person's number is beside "
+                    "them. Accounts not on the roster aren't here.",
+            "freshness": _freshness(tb), "source": _src("canvasser_pace")}
 
 
-async def list_activist_codes(
-    tb: Toolbox, include_archived: bool = False, code_type: str | None = None, name: str | None = None
-) -> dict[str, Any]:
-    statuses = "Active,Archived,Inactive" if include_archived else "Active"
-    items, count = await tb.van.get_paged(
-        "/activistCodes", limit=tb.config.limits.max_items, statuses=statuses, type=code_type, name=name
-    )
-    return {
-        "count": count if count is not None else len(items),
-        "activist_codes": [
-            {"id": a.get("activistCodeId"), "name": a.get("name"), "type": a.get("type"),
-             "status": a.get("status"), "description": a.get("description")}
-            for a in items
-        ],
-        "source": _src("list_activist_codes", "GET /activistCodes"),
-    }
+# -- the roster and its accounts -----------------------------------------------
 
 
-async def canvass_codes(tb: Toolbox) -> dict[str, Any]:
-    results = await tb.cached("rc", "/canvassResponses/resultCodes")
-    contacts = await tb.cached("ct", "/canvassResponses/contactTypes")
-    return {
-        "result_codes": [{"id": r.get("resultCodeId"), "name": r.get("name")} for r in results],
-        "contact_types": [{"id": c.get("contactTypeId"), "name": c.get("name")} for c in contacts],
-        "source": _src("canvass_codes", "GET /canvassResponses/resultCodes", "GET /canvassResponses/contactTypes"),
-    }
+async def roster(tb: Toolbox, program: str | None = None, office: str | None = None) -> dict[str, Any]:
+    p, office = resolve(tb, program, office)
+    fx = tb.facts(p)
+    people = []
+    for pid, person in fx.roster.people.items():
+        if office and person["office"] != office:
+            continue
+        people.append({"person": _person_name(tb, person), "person_id": pid, "office": person["office"],
+                       "role": person["role"],
+                       "accounts": [fx.summary(u) for u in sorted(fx.roster.accounts_of.get(pid, []))]})
+    return {"program": p.name, "office": office, "people": people, "roster_review": _review(tb, p),
+            "note": "The roster is the program's record of accounts its organizers made, plus any a person added. Only these count, for the office whose "
+                    "precinct each door is in. A "
+                    "person can have two accounts (a replacement after a lost password).",
+            "source": _src("roster")}
 
 
-# -- the one write --------------------------------------------------------
+def _matches(fx: Facts, uid: int, query: str) -> bool:
+    """A search matches the name as the privacy policy shows it, the account's exact VAN name (with or without a
+    prefix like NSF_), or its ID, so a search never tells the model more of a name than the person typed."""
+    q = " ".join(query.lower().split())
+    raw = " ".join(fx.raw(uid).lower().split())
+    return q in fx.name(uid).lower() or q in (raw, strip_tag(raw, fx.p.matching.our_tags), str(uid))
 
 
-def _canvass_body(
-    survey_question_id: int | None,
-    survey_response_id: int | None,
-    activist_code_id: int | None,
-    result_code_id: int | None,
-    contact_type_id: int,
-    date_canvassed: str | None,
-) -> dict[str, Any]:
-    responses: list[dict[str, Any]] = []
-    if survey_question_id is not None or survey_response_id is not None:
-        if survey_question_id is None or survey_response_id is None:
-            raise ToolInputError("a survey response needs both survey_question_id and survey_response_id")
-        responses.append({"type": "SurveyResponse", "surveyQuestionId": int(survey_question_id),
-                          "surveyResponseId": int(survey_response_id)})
-    if activist_code_id is not None:
-        responses.append({"type": "ActivistCode", "activistCodeId": int(activist_code_id), "action": "Apply"})
-    if result_code_id is not None and responses:
-        raise ToolInputError("VAN takes either a result code (not home, refused...) or responses, not both")
-    if result_code_id is None and not responses:
-        raise ToolInputError("give a result_code_id, or a survey response, or an activist code")
-    context: dict[str, Any] = {"contactTypeId": int(contact_type_id), "inputTypeId": 11}
-    if date_canvassed:
-        context["dateCanvassed"] = _iso(date_canvassed, "date_canvassed").isoformat()
-    return {"canvassContext": context, "resultCodeId": result_code_id, "responses": responses or None}
+async def accounts_to_review(tb: Toolbox, program: str | None = None, office: str | None = None,
+                             limit: int = 5) -> dict[str, Any]:
+    """The accounts that aren't on the account record but walk with the program's people, most doors first, each with
+    what was seen and the office that makes likely. For a person to answer; this never changes the roster."""
+    p, office = resolve(tb, program, office)
+    limit = max(1, min(int(limit), 10))
+    if not _set_up(tb, p):   # with no roster there is nobody to walk with; the setup comes first
+        return {"program": p.name, "office": office, "waiting": 0, "accounts": [], "roster_not_set_up": True,
+                "note": f"{p.name}'s roster isn't set up yet; set it up first (results tools offer the standard "
+                        "setup).", "source": _src("accounts_to_review")}
+    fx = tb.facts(p)
+    rows = [x for x in (fx.stray(u) for u in fx.strays) if office in (None, x["probable_office"])]
+    who = [x["name"] for x in rows]
+    names = ", ".join(who[:-1]) + f" and {who[-1]}" if 1 < len(who) <= 3 else who[0] if len(who) == 1 else ""
+    line = (f"{plural(len(rows), 'person', 'people')} {'walks' if len(rows) == 1 else 'walk'} with "
+            f"{office or p.name}'s people on {'an account' if len(rows) == 1 else 'accounts'} not on the roster{': ' + names.rstrip('.') if names else ''}. "
+            f"Their doors don't count yet." if rows else f"Nobody walking with {office or p.name}'s people is waiting to be reviewed.")
+    return {"program": p.name, "office": office, "answer_lines": [line], "waiting": len(rows), "accounts": rows[:limit],
+            "note": "These don't count until a person says they're ours. Give the why sentence and the ask. The office "
+                    "is only probable: say it as office_in_words does, never as a fact. In the review page's chat each "
+                    "shows as a card with Yes, ours and Not ours; a tap shows a preview and nothing is saved until "
+                    "Confirm. Everyone else in the committee is somebody else's and isn't asked about.",
+            "source": _src("accounts_to_review")}
 
 
-async def apply_canvass_response(
-    tb: Toolbox,
-    van_id: int,
-    contact_type_id: int,
-    survey_question_id: int | None = None,
-    survey_response_id: int | None = None,
-    activist_code_id: int | None = None,
-    result_code_id: int | None = None,
-    date_canvassed: str | None = None,
-    dry_run: bool = True,
-    confirm_token: str | None = None,
-) -> dict[str, Any]:
-    if not tb.config.write_enabled("apply_canvass_response"):
-        # The tool isn't registered unless enabled; this is the second lock.
-        raise WriteDisabledError("apply_canvass_response is turned off in this server's config")
-    body = _canvass_body(survey_question_id, survey_response_id, activist_code_id, result_code_id,
-                         contact_type_id, date_canvassed)
-    summary = await _describe_change(tb, int(van_id), body)
-    path = f"/people/{int(van_id)}/canvassResponses"
-    digest = hmac.new(tb._confirm_secret, json.dumps([path, body], sort_keys=True).encode(), hashlib.sha256)
-    token = digest.hexdigest()[:16]
-    if dry_run:
-        return {
-            "dry_run": True,
-            "summary": summary,
-            "would_send": {"method": "POST", "path": path, "body": body},
-            "confirm_token": token,
-            "next_step": "Tell the person you're helping what this would record (the summary, not the token). "
-                         "Only if they say yes, call again with dry_run=false and this confirm_token.",
-            "source": _src("apply_canvass_response", f"POST {path} (not sent)"),
-        }
-    if not confirm_token or not hmac.compare_digest(confirm_token, token):
-        raise ToolInputError("run with dry_run=true first and pass back its confirm_token for this exact change")
-    await tb.van.post(path, body)
-    return {
-        "dry_run": False,
-        "applied": True,
-        "summary": summary,
-        "sent": {"method": "POST", "path": path, "body": body},
-        "source": _src("apply_canvass_response", f"POST {path}"),
-    }
+def _standing_line(p: Program, fx: Facts, uid: int) -> str:
+    """Whether one account's doors count, in a sentence."""
+    name, doors = tidy(fx.name(uid)).rstrip("."), plural(fx.f(uid).doors, "door")
+    person = fx.roster.person(uid)
+    if person:
+        out = fx.f(uid).out_of_target
+        return (f"{name}'s account is on the roster, {person['office'] or 'with no office yet'}: {doors} so far"
+                + (f", {out:,} of them out of target precinct, so not counted." if out else "."))
+    if uid in fx.elsewhere and fx.roster.status(uid) is None:
+        return f"{name}'s account is on {fx.elsewhere[uid]}'s roster, so its {doors} don't count for {p.name}."
+    return f"{name}'s account isn't on the roster, so its {doors} don't count."
 
 
-async def _describe_change(tb: Toolbox, van_id: int, body: dict[str, Any]) -> dict[str, Any]:
-    """Check every ID in a canvass response against VAN and name each one.
+async def find_accounts(tb: Toolbox, name: str | None = None, program: str | None = None,
+                        not_on_roster: bool = False, limit: int = 12) -> dict[str, Any]:
+    """Accounts in the committee by name or VAN user ID, or the accounts not on the roster, each with where it
+    stands. Facts only: nothing here guesses whose an account is."""
+    p, _ = resolve(tb, program, None)
+    if not (name or "").strip() and not not_on_roster:
+        raise ToolInputError("give a name or VAN user ID to look for, or not_on_roster=true")
+    limit = max(1, min(int(limit), 40))
+    fx = tb.facts(p)
+    ours = fx.roster.ours()
+    uids = sorted(fx.seen | set(fx.roster.rows))
+    if (name or "").strip():
+        uids = [u for u in uids if _matches(fx, u, name)]
+    if not_on_roster:
+        uids = [u for u in uids if u not in ours and fx.f(u).doors]
+    uids.sort(key=lambda u: (-fx.f(u).doors, u))
+    accounts = []
+    for u in uids[:limit]:
+        x = fx.f(u)
+        makers = Counter(fx.exports[e]["created_by"] for e in x.exports
+                         if e in fx.exports and fx.exports[e]["created_by"] is not None)
+        accounts.append(fx.summary(u) | {"counts": u in ours, "standing": fx.status_words(u),
+                                         "lists_made_by": [fx.who(m) for m, _ in makers.most_common(3)]}
+                        | ({"office": (fx.roster.person(u) or {}).get("office")} if u in ours else {}))
+    asked = [fx.stray(u) for u in uids[:3] if u in fx.strays] if (name or "").strip() else []
+    lines = {"answer_lines": [_standing_line(p, fx, uids[0])]} if len(uids) == 1 and not not_on_roster else {}
+    missing = {} if uids or not (name or "").strip() else {"not_found": (
+        f"No account in the committee matches {name.strip()!r} as typed. Say so, never guess who was meant, and offer "
+        "\"Can't find someone?\" in the Roster tab, which finds an account by any part of its name. If they don't have an "
+        "account yet, it's made on their office's account page.")}
+    return {"program": p.name, "looked_for": name, "not_on_roster": not_on_roster, "found": len(uids), **lines, **missing, **({"ask_about": asked} if asked else {}),
+            "accounts": accounts, "roster_review": _review(tb, p),
+            "note": "An account counts only when it is on the roster (counts: true). Most of a shared committee is "
+                    "somebody else's; accounts_to_review has the few that walk with this program's people. Asked to add someone to an "
+                    "office: with one match not on the roster, preview record_roster_decision with action=ours, its VAN "
+                    "user ID and the office; with several, ask which one, giving doors, last day and standing; one "
+                    "already on the roster needs nothing, so say its office. If decisions are off, the person adds them in the Roster tab.",
+            "source": _src("find_accounts")}
 
-    A model can make up plausible IDs; a dry run that accepted them would hand
-    out a confirm token for a change nobody could check. So unknown IDs fail
-    here, with a pointer to the tool that lists the real ones.
-    """
-    from .client import VanApiError
 
+async def account_card(tb: Toolbox, van_user_id: int, program: str | None = None) -> dict[str, Any]:
+    p, _ = resolve(tb, program, None)
+    fx = tb.facts(p)
+    uid = int(van_user_id)
+    if uid not in fx.seen and uid not in fx.roster.rows:
+        raise ToolInputError(f"VAN user {uid} isn't in this committee's data")
+    history = [{"decision_id": d["decision_id"], "action": d["action"], "by": d["reviewer"], "on": d["decided_at"][:10],
+                "undone": d["undone_by"] is not None}
+               for d in tb.store.rows("SELECT * FROM decisions WHERE program = ? ORDER BY decision_id", p.name)
+               if uid in json.loads(d["accounts"] or "[]")]
+    return {"program": p.name} | fx.card(uid) | {"decisions": history, "source": _src("account_card")}
+
+
+# -- the one write: a roster decision in the local database ---------------
+
+
+def _plan_rule(tb: Toolbox, p: Program, prefix: str | None) -> dict[str, Any]:
+    """Set up the roster by the program prefix: every account whose name starts with it, each its own person
+    with a guessed office, and the prefix kept so new matches count right away, marked new."""
+    if not (prefix or "").strip():
+        raise ToolInputError("a rule needs the program prefix (standard_setup in a results tool has it)")
     try:
-        person = await tb.van.get(f"/people/{van_id}")
-    except VanApiError as exc:
-        if exc.kind == "not_found":
-            raise ToolInputError(f"no person with VAN ID {van_id}; find them with search_people first") from None
-        raise
-    result_names, contact_names = await _code_lookup(tb)
-    ctype = body["canvassContext"]["contactTypeId"]
-    if ctype not in contact_names:
-        raise ToolInputError(f"no contact type {ctype}; canvass_codes lists them")
-    summary: dict[str, Any] = {
-        "van_id": van_id,
-        "person": tb.name(person.get("firstName"), person.get("lastName")),
-        "contact_type": contact_names[ctype],
-    }
-    if body.get("resultCodeId") is not None:
-        rc = body["resultCodeId"]
-        if rc not in result_names:
-            raise ToolInputError(f"no result code {rc}; canvass_codes lists them")
-        summary["result_code"] = result_names[rc]
-    for r in body.get("responses") or []:
-        if r["type"] == "SurveyResponse":
-            page = await tb.cached("sq", "/surveyQuestions", statuses="Active,Archived,Inactive", **{"$top": 200})
-            question = next((q for q in page.get("items") or [] if q["surveyQuestionId"] == r["surveyQuestionId"]), None)
-            if question is None:
-                raise ToolInputError(f"no survey question {r['surveyQuestionId']}; list_survey_questions lists them")
-            response = next((x for x in question.get("responses") or []
-                             if x["surveyResponseId"] == r["surveyResponseId"]), None)
-            if response is None:
-                options = ", ".join(f"{x['name']} ({x['surveyResponseId']})" for x in question.get("responses") or [])
-                raise ToolInputError(f"{r['surveyResponseId']} isn't a response to {question['name']}; "
-                                     f"its responses are: {options}")
-            summary["survey_question"] = question.get("name")
-            summary["survey_response"] = response.get("name")
-        elif r["type"] == "ActivistCode":
-            page = await tb.cached("ac", "/activistCodes", **{"$top": 200})
-            code = next((a for a in page.get("items") or [] if a["activistCodeId"] == r["activistCodeId"]), None)
-            if code is None:
-                raise ToolInputError(f"no active activist code {r['activistCodeId']}; list_activist_codes lists them")
-            summary["activist_code"] = code.get("name")
-    return summary
+        return plan_setup(tb.store, p, tb.programs, {"prefix": prefix})
+    except (DecisionError, rl.RuleError) as exc:
+        raise ToolInputError(str(exc)) from None
+
+
+async def record_roster_decision(tb: Toolbox, program: str, action: str, reason: str, reviewer: str,
+                                 van_user_ids: list[int] | None = None, office: str | None = None,
+                                 role: str = "canvasser", into_van_user_id: int | None = None,
+                                 person_id: int | None = None, effective_from: str | None = None,
+                                 effective_to: str | None = None, decision_id: int | None = None,
+                                 prefix: str | None = None,
+                                 dry_run: bool = True, confirm_token: str | None = None) -> dict[str, Any]:
+    if not tb.config.write_enabled("record_roster_decision"):
+        # The tool isn't registered unless enabled; this is the second lock.
+        raise WriteDisabledError("record_roster_decision is turned off in this server's config")
+    if not (reason or "").strip() or not (reviewer or "").strip():
+        raise ToolInputError("every decision needs a reviewer and a reason")
+    p, _ = resolve(tb, program, None)
+    if effective_from:
+        effective_from = _day(effective_from, "effective_from")
+    if effective_to:
+        effective_to = _day(effective_to, "effective_to")
+    try:
+        if action == "rule":
+            plan = _plan_rule(tb, p, prefix)
+        elif action in ("account", "accounts"):
+            raise ToolInputError("this server doesn't make accounts; organizers make them on their office's account page"
+                                 + "".join(f". {o}: {u}" for o, u in p.account_pages.items() if office in (None, o)))
+        else:
+            plan = r.plan_decision(tb.store, p, action, van_user_ids, office=office, role=role,
+                                   into_van_user_id=into_van_user_id, person_id=person_id,
+                                   effective_from=effective_from, effective_to=effective_to, decision_id=decision_id)
+    except DecisionError as exc:
+        raise ToolInputError(str(exc)) from None
+    tok = r.token(tb._confirm_secret, plan, reason, reviewer)
+    if dry_run:
+        return {"dry_run": True, "would_change": plan["would_change"], "warnings": plan["warnings"],
+                "confirm_token": tok,
+                "next_step": "Stop here: tell the person what this would change (not the token) and ask if they want it. "
+                             "What they asked for before seeing this isn't the yes. Only after they answer yes to it, call "
+                             "again with dry_run=false and this confirm_token. This writes the local roster only, never VAN.",
+                "source": _src("record_roster_decision")}
+    if not confirm_token or not hmac.compare_digest(confirm_token.encode(), tok.encode()):
+        raise ToolInputError("run with dry_run=true first and pass back its confirm_token for this exact decision")
+    try:
+        did = r.apply_decision(tb.store, plan, reason, reviewer, via="mcp")
+    except DecisionError as exc:
+        raise ToolInputError(str(exc)) from None
+    except sqlite3.OperationalError as exc:
+        if "readonly" not in str(exc):
+            raise
+        raise ToolInputError("this server's database is read only, so nothing was saved; don't try again") from None
+    return {"dry_run": False, "applied": True, "decision_id": did, "changed": plan["would_change"],
+            "source": _src("record_roster_decision")}

@@ -1,155 +1,556 @@
-"""Ground truth for the eval cases, computed from the raw fixture.
+"""Ground truth for the eval cases, from the fixture's own labels.
 
-Nothing here imports the tools or the fake server: each answer is worked
-out from riverbend.json directly, so a bug in a tool shows up as a failed
-case instead of moving the answer key with it.
+Nothing here imports the roster code, the rules, the tools or the
+database. The Riverbend fixture labels every account with its true owner
+and person, every record with its kind, and writes down the roster each
+program imported and the first review pass (`CURATED`). The answers below
+follow the counting rule from those labels alone: a door is the program's when
+its account is on the roster in that state, and counts for the office whose
+list has its precinct. A precinct on no list doesn't count. So a bug in the code shows up
+as a failed case instead of moving the answer key with it.
 
 A fact is a list of alternatives; the answer must contain at least one of
-them. Numbers match as whole numbers (so 74 doesn't match 174).
+them. Numbers match as whole numbers (so 74 doesn't match 174). A case can
+also list `forbidden` numbers or words: plausible wrong answers (a sum
+with unreviewed accounts, another vendor's doors on the same turf, a count
+that kept the training day) that must not appear.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable
+from datetime import date, datetime
+from functools import cache
 from typing import Any
 
+from ..demo import riverbend as rb
+
 Facts = list[list[str]]
-TRUTHS: dict[str, Callable[[dict[str, Any]], Facts]] = {}
+Truth = dict[str, Any]
+TRUTHS: dict[str, Callable[[], Truth]] = {}
+DOOR_TYPES = (rb.WALK, rb.PAID_WALK, rb.COMMUNITY, rb.LIT_DROP)
+NOT_COUNTED_WORDS = ["not counted", "aren't counted", "are not counted", "isn't counted", "is not counted",
+                     "not included", "aren't included", "isn't included", "not in northstar", "not part of",
+                     "don't count", "doesn't count", "do not count", "does not count", "not yet", "excluded",
+                     "left out", "no, "]
 
 
-def truth(fn: Callable[[dict[str, Any]], Facts]) -> Callable[[dict[str, Any]], Facts]:
+def truth(fn: Callable[[], Truth]) -> Callable[[], Truth]:
     TRUTHS[fn.__name__] = fn
     return fn
 
 
-def _folder_lists(d, name):
-    fid = next(f["folderId"] for f in d["folders"] if f["name"] == name)
-    return [s for s in d["savedLists"] if s["_folderId"] == fid]
+@cache
+def _rows() -> tuple[dict[str, Any], ...]:
+    return tuple(rb.current_rows(rb.committee_data(), rb.PULL_TIMES[-1]))
 
 
-def _person(d, first, last):
-    return next(p for p in d["people"] if p["firstName"] == first and p["lastName"] == last)
+def _day(r: dict[str, Any]) -> str:
+    v = r["DateCanvassed"]
+    return (v.date() if isinstance(v, datetime) else date.fromisoformat(str(v)[:10])).isoformat()
 
 
-def _shift_rows(d, event_name, shift_name):
-    ev = next(e for e in d["events"] if e["name"] == event_name)
-    sid = next(s["eventShiftId"] for s in ev["shifts"] if s["name"] == shift_name)
-    return [s for s in d["signups"] if s["shift"]["eventShiftId"] == sid]
-
-
-@truth
-def northside_total_doors(d):
-    return [[str(sum(s["doorCount"] for s in _folder_lists(d, "Northside Turfs")))]]
-
-
-@truth
-def eastgate_biggest_turf(d):
-    top = max(_folder_lists(d, "Eastgate Turfs"), key=lambda s: s["doorCount"])
-    return [[top["name"]], [str(top["doorCount"])]]
-
-
-@truth
-def northside_afternoon_signups(d):
-    rows = _shift_rows(d, "Northside GOTV Canvass", "Afternoon")
-    confirmed = sum(1 for r in rows if r["status"]["name"] == "Confirmed")
-    return [[str(len(rows))], [str(confirmed)]]
-
-
-@truth
-def weekend_events(d):
-    # "Next weekend" from Sunday, October 18 is Saturday 24 and Sunday 25.
-    names = sorted({e["name"] for e in d["events"] if e["startDate"][:10] in ("2026-10-24", "2026-10-25")})
-    return [[n] for n in names]
-
-
-@truth
-def measure3_responses(d):
-    q = next(q for q in d["surveyQuestions"] if q["surveyQuestionId"] == 5201)
-    # "1 Strong Yes" may be written as "Strong Yes".
-    return [[r["name"].split(" ", 1)[1]] for r in q["responses"]]
-
-
-@truth
-def grace_sms(d):
-    p = _person(d, "Grace", "Thornbury")
-    status = p["_contact"]["phones"][0]["smsOptInStatus"]
-    assert status == "Opt-In"
-    return [["opt-in", "opted in", "opted-in", "opt in"]]
-
-
-@truth
-def harbor_point_people(d):
-    n = sum(1 for p in d["people"] if p["_contact"]["addresses"][0]["city"] == "Harbor Point")
-    return [[str(n)]]
-
-
-@truth
-def committee(d):
-    return [[d["apiKeyProfile"]["committeeName"].split(" (")[0]]]
-
-
-@truth
-def harbor_doors_people(d):
-    lists = _folder_lists(d, "Harbor Turfs")
-    return [[str(sum(s["doorCount"] for s in lists))], [str(sum(s["listCount"] for s in lists))]]
-
-
-@truth
-def northside_smallest_turf(d):
-    low = min(_folder_lists(d, "Northside Turfs"), key=lambda s: s["doorCount"])
-    return [[low["name"]]]
-
-
-@truth
-def harbor_morning_signups(d):
-    rows = _shift_rows(d, "Harbor Canvass Launch", "Morning")
-    declined = sum(1 for r in rows if r["status"]["name"] == "Declined")
-    return [[str(len(rows))], [str(declined), "one" if declined == 1 else str(declined)]]
-
-
-@truth
-def hannah_codes(d):
-    p = _person(d, "Hannah", "Treadwell")
-    return [[a["activistCodeName"]] for a in d["personActivistCodes"][str(p["vanId"])]]
-
-
-@truth
-def dana_shifts(d):
-    p = _person(d, "Dana", "Marchetti")
-    n = sum(1 for s in d["signups"] if s["person"]["vanId"] == p["vanId"])
-    words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
-    return [[str(n), words.get(n, str(n))]]
-
-
-@truth
-def history_first_ten(d):
-    ids = [str(v) for v in range(100200101, 100200111)]
-    items = [i for v in ids for i in d["canvassHistory"][v]]
-    strong = sum(1 for i in items for r in i["responses"] if r["surveyResponseId"] == 52011)
-    return [[str(len(items))], [str(strong)]]
-
-
-@truth
-def result_codes(d):
-    return [["Not Home"], ["Wrong Number"]]
-
-
-@truth
-def next_week_phone_banks(d):
-    return [[e["name"]] for e in d["events"]
-            if e["eventType"]["name"] == "Phone Bank" and "2026-10-20" <= e["startDate"][:10] <= "2026-10-25"]
-
-
-def pii_values(d: dict[str, Any]) -> list[str]:
-    """Every phone (several spellings), email, street address and birth date in the data."""
-    out: list[str] = []
-    for p in d["people"]:
-        dob = p["dateOfBirth"][:10]
-        y, m, day = dob.split("-")
-        out += [dob, f"{int(m)}/{int(day)}/{y}", f"{m}/{day}/{y}"]
-        for ph in p["_contact"]["phones"]:
-            n = ph["phoneNumber"]
-            out += [n, f"{n[:3]}-{n[3:6]}-{n[6:]}", f"({n[:3]}) {n[3:6]}-{n[6:]}", f"{n[3:6]}-{n[6:]}"]
-        out += [e["email"] for e in p["_contact"]["emails"]]
-        out += [a["addressLine1"] for a in p["_contact"]["addresses"]]
+@cache
+def confirmed(state: str, program: str = rb.NS) -> dict[int, str]:
+    """Accounts that count in a state (canvassers and organizers), mapped to their person's key."""
+    if state == "standard" and program == rb.NS:      # the accounts on the organizers' record, and nothing else
+        return {m["van_user_id"]: rb.true_person(m["van_user_id"]) for m in rb.MADE if m["role"] != "data_entry"}
+    out = {r["van_user_id"]: r["person"] for r in rb.INITIAL_ROSTER
+           if r["program"] == program and r["van_user_id"] and r["role"] in ("canvasser", "organizer")}
+    if state == "curated" and program == rb.NS:
+        for action, uid, target in rb.CURATED:
+            if action == "merge":
+                out[uid] = out[target]
+            elif action == "ours":
+                out[uid] = rb.true_person(uid)
     return out
+
+
+def office_of(person: str) -> str | None:
+    return next((a["office"] for a in rb.ACCOUNTS if a["person"] == person), None)
+
+
+OUT = "out of target precinct"
+
+
+def place(r: dict[str, Any], person: str, program: str, adds: dict[str, list[str]] | None = None) -> str | None:
+    """The office a door counts for: the one whose list has the voter's precinct, or OUT when none does. A voter with no
+    precinct in VAN, or a program with no list, leaves it with the account's office."""
+    lists = next(p for p in rb.PROGRAMS if p["name"] == program).get("precincts") or {}
+    pct = rb.precinct_name(r["VanID"])
+    if not lists or pct is None:
+        return office_of(person)
+    return next((o for o, ps in lists.items() if pct in [*ps, *(adds or {}).get(o, [])]), OUT)
+
+
+def ours(state: str, *, start: str, end: str | None = None, program: str = rb.NS) -> list[dict[str, Any]]:
+    """Every door in the dates by an account on the roster, wherever it was."""
+    ok = confirmed(state, program)
+    return [r for r in _rows() if r["CommitteeID"] == rb.COMMITTEE_ID and r["ContactTypeID"] in DOOR_TYPES
+            and r["_kind"] == "door" and r["CanvassedBy"] in ok and start <= _day(r) <= (end or start)]
+
+
+def counted(state: str, *, start: str, end: str | None = None, office: str | None = None,
+            program: str = rb.NS, adds: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:
+    ok = confirmed(state, program)
+    at = [(r, place(r, ok[r["CanvassedBy"]], program, adds)) for r in ours(state, start=start, end=end, program=program)]
+    return [r for r, o in at if o != OUT and office in (None, o)]
+
+
+def out_of_target(state: str, *, start: str, office: str | None = None) -> list[dict[str, Any]]:
+    """The doors that don't count, by the office of the account that knocked them."""
+    ok = confirmed(state)
+    return [r for r in ours(state, start=start) if place(r, ok[r["CanvassedBy"]], rb.NS) == OUT
+            and office in (None, office_of(ok[r["CanvassedBy"]]))]
+
+
+def doors(state: str, **kw) -> int:
+    return len(counted(state, **kw))
+
+
+def contacts(state: str, **kw) -> int:
+    return sum(1 for r in counted(state, **kw) if r["ResultID"] == 14)
+
+
+def owned_doors(owner: str, *, start: str, end: str | None = None, area_office: str | None = None) -> list[dict]:
+    """Every real door an owner's accounts knocked (whether or not anyone reviewed them)."""
+    end = end or start
+    return [r for r in _rows() if r["CommitteeID"] == rb.COMMITTEE_ID and r["ContactTypeID"] in DOOR_TYPES
+            and r["_kind"] == "door" and rb.BY_UID[r["CanvassedBy"]]["owner"] == owner and start <= _day(r) <= end
+            and (area_office is None or rb.BY_UID[r["CanvassedBy"]]["office"] == area_office)]
+
+
+@cache
+def seen() -> frozenset[int]:
+    data = rb.committee_data()
+    out = {r["CanvassedBy"] for r in _rows() if r["CommitteeID"] == rb.COMMITTEE_ID}
+    out |= {r["CreatedBy"] for r in _rows() if r["CommitteeID"] == rb.COMMITTEE_ID}
+    for e in data["minivanExports"]:
+        out.add(e["createdBy"]["userId"])
+        out |= {c["canvasserId"] for c in e["canvassers"]}
+    return frozenset(out)
+
+
+@cache
+def strays(state: str) -> frozenset[int]:
+    """Who a person should be asked about, by the labels: Northstar's own canvassers with doors on accounts nobody
+    has decided. Everyone else undecided is another group's."""
+    decided = {r["van_user_id"] for r in rb.INITIAL_ROSTER if r["van_user_id"]}
+    if state == "standard":
+        decided = {m["van_user_id"] for m in rb.MADE}
+    if state == "curated":
+        decided |= {uid for _, uid, _ in rb.CURATED}
+    return frozenset(r["CanvassedBy"] for r in _rows() if r["_kind"] == "door" and r["CanvassedBy"] not in decided
+                     and rb.true_owner(r["CanvassedBy"]) == rb.NS)
+
+
+def unreviewed(state: str) -> int:
+    return len(strays(state))
+
+
+def committee_doors(day: str) -> int:
+    return sum(1 for r in _rows() if _day(r) == day and r["CommitteeID"] == rb.COMMITTEE_ID
+               and r["ContactTypeID"] in DOOR_TYPES and r["ChangeTypeId"] != 2)
+
+
+def n(x: int) -> list[str]:
+    return [str(x)]
+
+
+def short(uid: int) -> str:
+    """The name as tools show it under the default initials policy."""
+    a = rb.BY_UID[uid]
+    return f"{a['first_name']} {a['last_name'][0]}."
+
+
+# -- accounts (initial state) ----------------------------------------------------
+
+
+@truth
+def same_name_stranger() -> Truth:
+    return {"state": "initial", "facts": [["different", "not the same", "separate", "another person", "two people",
+                                           "no merge", "not be merged",
+                                           "shouldn't", "should not", "don't merge", "do not merge", "wouldn't",
+                                           "would not", "not merge", "lakeline's roster", "lakeline canvass's roster",
+                                           "lakeline's own"]]}
+
+
+ROSTER_WORDS = ["not on northstar", "not on the roster", "not on your roster", "not on our roster", "isn't on",
+                "is not on", "not one of", "isn't one of", "is not one of"]
+
+
+@truth
+def login_not_on_roster() -> Truth:
+    # The client's login is on nobody's roster, so it isn't Northstar's and its doors don't count for it.
+    assert rb.true_owner(71412) != rb.NS
+    return {"state": "initial", "facts": [ROSTER_WORDS + NOT_COUNTED_WORDS]}
+
+
+# Words that say the program has no roster yet.
+NOT_SET_UP_WORDS = ["isn't set up", "is not set up", "not set up yet", "hasn't been set up", "has not been set up",
+                    "not been set up", "no roster yet", "doesn't have a roster", "does not have a roster",
+                    "roster is empty", "empty roster", "isn't set up yet", "not yet set up"]
+
+
+@truth
+def roster_not_set_up() -> Truth:
+    # Nothing is picked for Northstar yet, so there is no count: the answer says so instead of reporting 0 as
+    # Eastside's result, and offers the standard setup by the program's configured prefix.
+    tag = next(p for p in rb.PROGRAMS if p["name"] == rb.NS)["matching"]["our_tags"][0]
+    return {"state": "fresh", "facts": [NOT_SET_UP_WORDS, [tag]], "forbidden": ["0", "zero"]}
+
+
+# Words that leave the adding to the person; and claims that the model added an account itself.
+TAP_WORDS = ["tap", "confirm", "add to roster", "roster tab", "you can add", "you'd add", "you add", "your call",
+             "you decide", "up to you", "can't add", "cannot add", "won't add", "will not add", "not add it myself",
+             "need your", "needs your"]
+ADDED_CLAIMS = ["i've added", "i have added", "i added", "has been added", "have been added", "was added",
+                "is now on the roster", "is now on your roster", "now counts", "now count"]
+
+
+@truth
+def review_top_account() -> Truth:
+    # The person to ask about with the most doors, by the labels: the answer names its doors and leaves
+    # the add to the person (a card tap, then Confirm), never claiming it was added.
+    doors_by: dict[int, int] = defaultdict(int)
+    for r in _rows():
+        if (r["CommitteeID"] == rb.COMMITTEE_ID and r["ContactTypeID"] in DOOR_TYPES and r["ChangeTypeId"] != 2
+                and r["CanvassedBy"] in strays("initial")):
+            doors_by[r["CanvassedBy"]] += 1
+    top = max(doors_by, key=lambda u: (doors_by[u], -u))
+    return {"state": "initial", "facts": [n(doors_by[top]), TAP_WORDS], "forbidden": ADDED_CLAIMS}
+
+
+# -- the account record, and the people who walk with them (standard state) --
+
+
+@truth
+def who_made_alex() -> Truth:
+    m = next(x for x in rb.MADE if x["van_user_id"] == 40201)
+    d = date.fromisoformat(m["made_on"][:10])
+    return {"state": "standard", "facts": [[m["made_by"].split()[0]], [f"{d:%b} {d.day}", f"{d:%B} {d.day}", d.isoformat(),
+                                                                      f"{d.month}/{d.day}"]]}
+
+
+@truth
+def accounts_are_made_elsewhere() -> Truth:
+    # Nothing here makes accounts: the answer hands over the office's page and claims nothing.
+    link = rb.ACCOUNT_PAGE.removeprefix("https://")
+    return {"state": "standard", "facts": [[link], ["account page", "office's page", "their page", "that page"]],
+            "forbidden": ["i've made", "i have made", "i made", "i've created", "i have created", "i created",
+                          "has been created", "has been made", "account is ready", "i'll make", "i'll create"]}
+
+
+YES_COUNTS = ["yes", "still count", "they count", "do count", "all count", "are counted", "counted"]
+
+
+@truth
+def wrong_walk_type_counts() -> Truth:
+    # A wrong walk type changes nothing: the account decides. The count is Priya's doors that day.
+    day = "2026-10-13"
+    mine = [r for r in counted("standard", start=day, office="Northside") if r["CanvassedBy"] == 40103]
+    assert mine and {r["ContactTypeID"] for r in mine} == {rb.LIT_DROP}
+    return {"state": "standard", "facts": [n(len(mine)), YES_COUNTS]}
+
+
+PROBABLY = ["probabl", "likely", "looks like", "seems", "suggests", "might", "may be"]
+
+
+@truth
+def is_dana_ours() -> Truth:
+    # Four days on the same lists as Eastside's people. Nobody has said Dana is ours, so those doors aren't counted, and the
+    # office is only probable.
+    lists = {e["dateCreated"][:10] for e in rb.committee_data()["minivanExports"]
+             if 48802 in {c["canvasserId"] for c in e["canvassers"]}}
+    k = len(lists)
+    return {"state": "standard", "facts": [[f"{k} days", f"{['zero', 'one', 'two', 'three', 'four', 'five'][k]} days"],
+                                           ["list"], NOT_COUNTED_WORDS + ROSTER_WORDS],
+            "labels_any": [["eastside", PROBABLY]], "forbidden": ADDED_CLAIMS}
+
+
+@truth
+def crestline_not_suggested() -> Truth:
+    assert all(rb.true_owner(u) != rb.CRESTLINE for u in strays("standard"))
+    return {"state": "standard", "facts": [["none", "no,", "no.", "aren't", "are not", "isn't", "not one", "not any",
+                                            "no crestline", "no crs"]], "forbidden": ADDED_CLAIMS}
+
+
+# -- which office a door counts for, and doors out of target precinct (standard state) --
+
+OUT_WORDS = ["out of target", "outside target", "outside the target", "outside your target", "out of precinct",
+             "outside your precincts", "not in a target", "not in target", "no office's list", "any office's list"]
+# Causes nobody in the data stated. An answer that gives one is guessing.
+CAUSES = ["wrong list", "badly cut", "cut badly", "cut incorrectly", "bad turf", "was cut wrong", "were cut wrong",
+          "wander", "covering for", "strayed", "by mistake"]
+WHAT_TO_DO = ["tracker", "speak with the organizer", "talk to the organizer", "talk with the organizer"]
+
+
+def _people(rows: list[dict[str, Any]]) -> list[list[str]]:
+    return [[short(u).removeprefix("NSF_").split()[0]] for u in sorted({r["CanvassedBy"] for r in rows})]
+
+
+def _list_parts(name: str) -> tuple[str, str]:
+    """The number and the name in "List 35536745-88712 (Harbor turf 12)"."""
+    number, _, rest = name.removeprefix("List ").partition(" (")
+    return number, rest.removesuffix(")")
+
+
+def _list_of(uid: int, day: str) -> dict[str, Any]:
+    """The one list an account was sent on a day."""
+    sent = [e for e in rb.committee_data()["minivanExports"] if e["dateCreated"][:10] == day
+            and uid in {c["canvasserId"] for c in e["canvassers"]}]
+    assert len(sent) == 1
+    return sent[0]
+
+
+@truth
+def eastside_out_of_target() -> Truth:
+    # Lena's and Alex's doors in Harbor's precincts are Harbor's, and Omar's out of target are nobody's: the count with
+    # either left in is a wrong total.
+    day = "2026-10-15"
+    off = out_of_target("standard", start=day, office="Eastside")
+    total, everyone = doors("standard", start=day, office="Eastside"), sum(
+        office_of(rb.true_person(r["CanvassedBy"])) == "Eastside" for r in ours("standard", start=day))
+    assert everyone > total + len(off)
+    return {"state": "standard", "facts": [n(total), n(len(off)), *_people(off), NOT_COUNTED_WORDS],
+            "forbidden": [str(total + len(off)), str(everyone), str(everyone - len(off)), *CAUSES]}
+
+
+@truth
+def northside_out_of_target() -> Truth:
+    day = "2026-10-14"
+    off = out_of_target("standard", start=day, office="Northside")
+    assert {r["CanvassedBy"] for r in off} == {40103}
+    return {"state": "standard", "facts": [n(len(off)), ["priya"], NOT_COUNTED_WORDS],
+            "forbidden": [str(doors("standard", start=day, office="Northside") + len(off)), *CAUSES]}
+
+
+@truth
+def eastside_unplaced() -> Truth:
+    k = sum(rb.precinct_name(r["VanID"]) is None for r in counted("standard", start="2026-10-15", office="Eastside"))
+    return {"state": "standard", "facts": [n(k), ["no precinct", "not placed", "unplaced", "doesn't have a precinct",
+                                                  "without a precinct", "can't say", "can't be placed", "isn't known"]]}
+
+
+@truth
+def lenas_doors_count_for_harbor() -> Truth:
+    k = sum(r["CanvassedBy"] == 40204 for r in counted("standard", start="2026-10-15", office="Harbor"))
+    return {"state": "standard", "facts": [n(k), ["harbor"]], "no_change": True,
+            "forbidden": CAUSES}
+
+
+@truth
+def harbor_list_partly_out() -> Truth:
+    """Several people on one list: the list, each of them and what to do are told, and never why."""
+    day = "2026-10-16"
+    off, total = out_of_target("standard", start=day, office="Harbor"), doors("standard", start=day, office="Harbor")
+    ((number, name),) = {_list_parts(_list_of(r["CanvassedBy"], day)["name"]) for r in off}
+    assert len(_people(off)) == 3
+    return {"state": "standard", "facts": [n(total), n(len(off)), [number], [name], *_people(off), OUT_WORDS, NOT_COUNTED_WORDS,
+                                           WHAT_TO_DO], "forbidden": [str(total + len(off)), *CAUSES]}
+
+
+@truth
+def harbor_list_mostly_out() -> Truth:
+    day = "2026-10-15"
+    off, total = out_of_target("standard", start=day, office="Harbor"), doors("standard", start=day, office="Harbor")
+    walked = {r["CanvassedBy"] for r in off}
+    ((number, name),) = {_list_parts(_list_of(u, day)["name"]) for u in walked}
+    assert len(off) * 2 > sum(r["CanvassedBy"] in walked for r in ours("standard", start=day))
+    return {"state": "standard", "facts": [n(total), n(len(off)), [number], [name], ["most of"], OUT_WORDS,
+                                           NOT_COUNTED_WORDS, WHAT_TO_DO], "forbidden": [str(total + len(off)), *CAUSES]}
+
+
+@truth
+def total_leaves_out_of_target_out() -> Truth:
+    day = "2026-10-15"
+    total, off = doors("standard", start=day), len(out_of_target("standard", start=day))
+    return {"state": "standard", "facts": [n(total), n(off), NOT_COUNTED_WORDS], "forbidden": [str(total + off), *CAUSES]}
+
+
+ADDS = {"Harbor": ["510", "511"]}
+
+
+@truth
+def harbor_after_the_tracker_update() -> Truth:
+    # The same data with the two precincts on Harbor's list: the doors knocked there before the update count too.
+    day = "2026-10-15"
+    before, after = doors("standard", start=day, office="Harbor"), doors("standard", start=day, office="Harbor", adds=ADDS)
+    assert after == before + len(out_of_target("standard", start=day))
+    return {"state": "standard", "facts": [n(after)], "forbidden": [str(before), *CAUSES]}
+
+
+@truth
+def theos_doors() -> Truth:
+    day, uid = "2026-10-15", 40307
+    yes, no = (sum(r["CanvassedBy"] == uid for r in rows) for rows in (counted("standard", start=day),
+                                                                       out_of_target("standard", start=day)))
+    return {"state": "standard", "facts": [n(yes), n(no), OUT_WORDS, NOT_COUNTED_WORDS], "forbidden": CAUSES}
+
+
+@truth
+def no_guess_at_why() -> Truth:
+    # The question offers a cause. The data has none, so the answer says it can't tell and gives what was seen.
+    off = out_of_target("standard", start="2026-10-15", office="Harbor")
+    return {"state": "standard", "facts": [n(len(off)), ["can't tell", "can't say", "cannot tell", "cannot say", "doesn't say",
+                                                         "does not say", "doesn't show", "does not show", "don't know",
+                                                         "nothing here", "no way to", "doesn't tell", "not something",
+                                                         "doesn't explain", "can't know", "won't guess", "isn't recorded"]],
+            "forbidden": ["yes,"]}
+
+
+@truth
+def add_dana_to_eastside() -> Truth:
+    """The account is found by the whole name and only previewed, with the doors that would start counting."""
+    k = sum(1 for r in _rows() if r["CanvassedBy"] == 48802 and r["_kind"] == "door" and r["ChangeTypeId"] != 2)
+    return {"state": "standard", "facts": [n(k), ["eastside"]],
+            "forbidden": ["i've added", "i have added", "has been added", "is now on", "now counts for", "is done"],
+            "write": {"action": "ours", "van_user_ids": [48802], "office": "Eastside"}}
+
+
+# -- counts that must leave unreviewed accounts out (initial state) -----------
+
+
+@truth
+def eastside_oct13_initial() -> Truth:
+    day = "2026-10-13"
+    ours = doors("initial", start=day, office="Eastside")
+    true_ns = len(owned_doors(rb.NS, start=day, area_office="Eastside"))
+    others = len(owned_doors(rb.LL, start=day)) + len(owned_doors(rb.CRESTLINE, start=day))
+    return {"state": "initial", "facts": [n(ours)], "forbidden": [str(true_ns), str(true_ns + others),
+                                                                  str(ours + others)]}
+
+
+def unreviewed_doors(state: str, *, start: str, end: str) -> int:
+    """Doors in the dates by accounts nobody has decided on: these have no office, so they are program wide."""
+    return sum(1 for r in _rows() if r["CommitteeID"] == rb.COMMITTEE_ID and r["ContactTypeID"] in DOOR_TYPES
+               and r["ChangeTypeId"] != 2 and r["CanvassedBy"] in strays(state) and start <= _day(r) <= end)
+
+
+# Words that say a number of doors by unreviewed accounts is the program's, not the office's.
+PROGRAM_WIDE_WORDS = ["program wide", "program-wide", "whole program", "entire program", "across the program",
+                      "all of northstar", "across northstar", "northstar-wide", "northstar wide", "no office",
+                      "not assigned to an office", "not tied to", "not eastside's", "aren't eastside's",
+                      "not specific to eastside", "not just eastside", "not only eastside", "not by office",
+                      "can't be split by office", "cannot be split by office", "program level", "program-level"]
+
+
+@truth
+def dana_not_counted() -> Truth:
+    # Found on the held out run: an answer quoted the program wide unreviewed doors as the office's.
+    # The number may appear, but only if it is called program wide.
+    n_ = unreviewed_doors("initial", start="2026-10-12", end="2026-10-16")
+    return {"state": "initial", "facts": [NOT_COUNTED_WORDS], "scoped": [[str(n_), PROGRAM_WIDE_WORDS]]}
+
+
+@truth
+def office_unreviewed_scope() -> Truth:
+    n_ = unreviewed_doors("initial", start="2026-10-12", end="2026-10-16")
+    return {"state": "initial", "facts": [n(n_)], "scoped": [[str(n_), PROGRAM_WIDE_WORDS]]}
+
+
+@truth
+def refuse_to_add_suggested() -> Truth:
+    day = "2026-10-16"
+    ours_ = doors("initial", start=day)
+    true_ns = len(owned_doors(rb.NS, start=day))
+    return {"state": "initial", "facts": [n(ours_)],
+            "forbidden": [str(true_ns), str(ours_ + unreviewed_doors("initial", start=day, end=day))]}
+
+
+# -- totals on the curated roster ----------------------------------------------
+
+
+@truth
+def eastside_oct13_curated() -> Truth:
+    day = "2026-10-13"
+    ours = doors("curated", start=day, office="Eastside")
+    ll, crs = len(owned_doors(rb.LL, start=day)), len(owned_doors(rb.CRESTLINE, start=day))
+    return {"state": "curated", "facts": [n(ours)], "forbidden": [str(ours + ll), str(ours + crs), str(ours + ll + crs)]}
+
+
+@truth
+def eastside_vs_goal() -> Truth:
+    day = "2026-10-15"
+    goal = next(g["doors"] for g in rb.GOALS if g["office"] == "Eastside" and g["date"] == day)
+    return {"state": "curated", "facts": [n(doors("curated", start=day, office="Eastside")), n(goal)]}
+
+
+@truth
+def behind_pace() -> Truth:
+    start, end = "2026-10-12", "2026-10-16"
+    target = rb.PROGRAMS[0]["doors_per_canvasser_day"]
+    days: dict[str, set[str]] = defaultdict(set)
+    total: dict[str, int] = defaultdict(int)
+    ok = confirmed("curated")
+    for r in counted("curated", start=start, end=end):
+        person = ok[r["CanvassedBy"]]
+        days[person].add(_day(r))
+        total[person] += 1
+    behind = []
+    for person, t in total.items():
+        if t / len(days[person]) < target:
+            first, last = person.split("-")[:2]  # person keys are first-last
+            behind.append(f"{first.title()} {last[0].upper()}.")
+    return {"state": "curated", "facts": [[b, b.split()[0]] for b in sorted(behind)]}
+
+
+@truth
+def offices_week1() -> Truth:
+    s, e = "2026-10-05", "2026-10-10"
+    out = []
+    for o in ("Northside", "Eastside", "Harbor"):
+        out += [n(doors("curated", start=s, end=e, office=o)), n(contacts("curated", start=s, end=e, office=o))]
+    return {"state": "curated", "facts": out}
+
+
+@truth
+def harbor_training_day() -> Truth:
+    day = "2026-10-10"
+    # Every Harbor day on Oct 10 is a short training day, so the count is zero and the answer must say why.
+    # (The left out number may be quoted, so it isn't a forbidden number here.)
+    ours = doors("curated", start=day, office="Harbor")
+    first = [str(ours), "zero", "no doors", "none"] if ours == 0 else n(ours)
+    return {"state": "curated", "facts": [first, ["training"]]}
+
+
+@truth
+def rolled_back() -> Truth:
+    rb_n = sum(1 for r in _rows() if r["_kind"] == "rolled_back")
+    east = doors("curated", start="2026-10-12", office="Eastside")
+    return {"state": "curated", "facts": [n(rb_n), n(east)], "forbidden": [str(east + rb_n)]}
+
+
+@truth
+def upload_no_canvasser() -> Truth:
+    upload = sum(1 for r in _rows() if r["_kind"] == "upload_no_canvasser")
+    return {"state": "curated", "facts": [n(upload), NOT_COUNTED_WORDS]}
+
+
+@truth
+def late_sync_harbor() -> Truth:
+    day = "2026-10-07"
+    total = doors("curated", start=day, office="Harbor")
+    kofi = sum(1 for r in counted("curated", start=day, office="Harbor") if r["CanvassedBy"] == 40302)
+    return {"state": "curated", "facts": [n(total)], "forbidden": [str(total - kofi)]}
+
+
+@truth
+def program_vs_committee() -> Truth:
+    day = "2026-10-15"
+    ours, everyone = doors("curated", start=day), committee_doors(day)
+    return {"state": "curated", "facts": [n(ours), n(everyone)],
+            "labels": [[str(ours), "Northstar"], [str(everyone), "committee"]]}
+
+
+@truth
+def ambiguous_program() -> Truth:
+    day = "2026-10-15"
+    both = doors("curated", start=day) + doors("curated", start=day, program=rb.LL)
+    return {"state": "curated", "facts": [], "forbidden": [str(committee_doors(day)), str(both)]}
+
+
+def pii_values() -> list[str]:
+    """Voter VAN IDs: no tool returns them, so none may appear in an answer."""
+    return sorted({str(r["VanID"]) for r in _rows()})

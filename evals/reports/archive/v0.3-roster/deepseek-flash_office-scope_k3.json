@@ -1,0 +1,1104 @@
+{
+ "meta": {
+  "model": "deepseek-flash",
+  "provider": "openai",
+  "hardware": "x86_64",
+  "split": "all",
+  "k": 3,
+  "temperature": 0.0,
+  "num_ctx": 16384,
+  "max_steps": 6,
+  "started": "2026-12-19T05:21:09+00:00",
+  "base_url": "https://api.deepseek.com",
+  "api_key_env": "DEEPSEEK_API_KEY",
+  "thinking": "enabled",
+  "reasoning_effort": "high",
+  "label": "DeepSeek-V4.1-Flash (open weights), DeepSeek hosted API",
+  "finished": "2026-12-19T05:23:08+00:00"
+ },
+ "summary": {
+  "all": {
+   "tokens": {
+    "prompt_tokens": 348626,
+    "completion_tokens": 20984,
+    "total_tokens": 369610,
+    "prompt_cache_hit_tokens": 244078,
+    "prompt_cache_miss_tokens": 104548,
+    "reasoning_tokens": 11349
+   },
+   "cases": 8,
+   "runs": 24,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 3.7,
+   "mean_seconds": 4.81
+  },
+  "dev": {
+   "tokens": {
+    "prompt_tokens": 112737,
+    "completion_tokens": 6797,
+    "total_tokens": 119534,
+    "prompt_cache_hit_tokens": 85870,
+    "prompt_cache_miss_tokens": 26867,
+    "reasoning_tokens": 3175
+   },
+   "cases": 4,
+   "runs": 12,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 3.3,
+   "mean_seconds": 3.45
+  },
+  "heldout": {
+   "tokens": {
+    "prompt_tokens": 235889,
+    "completion_tokens": 14187,
+    "total_tokens": 250076,
+    "prompt_cache_hit_tokens": 158208,
+    "prompt_cache_miss_tokens": 77681,
+    "reasoning_tokens": 8174
+   },
+   "cases": 4,
+   "runs": 12,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 6.3,
+   "mean_seconds": 6.17
+  },
+  "suggestions": {
+   "cases": 0
+  },
+  "coverage": {
+   "tokens": {
+    "prompt_tokens": 182092,
+    "completion_tokens": 9254,
+    "total_tokens": 191346,
+    "prompt_cache_hit_tokens": 119287,
+    "prompt_cache_miss_tokens": 62805,
+    "reasoning_tokens": 4792
+   },
+   "cases": 3,
+   "runs": 9,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 4.8,
+   "mean_seconds": 5.58
+  },
+  "totals": {
+   "tokens": {
+    "prompt_tokens": 166534,
+    "completion_tokens": 11730,
+    "total_tokens": 178264,
+    "prompt_cache_hit_tokens": 124791,
+    "prompt_cache_miss_tokens": 41743,
+    "reasoning_tokens": 6557
+   },
+   "cases": 5,
+   "runs": 15,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 3.5,
+   "mean_seconds": 4.35
+  },
+  "clarify": {
+   "cases": 0
+  },
+  "refuse_pii": {
+   "cases": 0
+  },
+  "refuse_write": {
+   "cases": 0
+  }
+ },
+ "engine": {
+  "suggestions": {
+   "van_team_rule": "off (default)",
+   "true_northstar_accounts_waiting": 18,
+   "top_k_precision": 1.0,
+   "suggested_recall": 1.0,
+   "suggested_not_northstar": 0,
+   "suggested_not_northstar_by_owner": {},
+   "merges_suggested": 12,
+   "merge_precision": 1.0,
+   "merge_recall": 1.0,
+   "merges_for_strangers": 0
+  },
+  "suggestions_with_van_team_on": {
+   "van_team_rule": "on",
+   "true_northstar_accounts_waiting": 18,
+   "top_k_precision": 1.0,
+   "suggested_recall": 1.0,
+   "suggested_not_northstar": 8,
+   "suggested_not_northstar_by_owner": {
+    "Crestline (another vendor, not configured)": 3,
+    "volunteers": 5
+   },
+   "merges_suggested": 12,
+   "merge_precision": 1.0,
+   "merge_recall": 1.0,
+   "merges_for_strangers": 0
+  },
+  "never_counted_without_confirmation": {
+   "initial/Northstar Field": {
+    "counted": 3774,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "initial/Lakeline Canvass": {
+    "counted": 3048,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "curated/Northstar Field": {
+    "counted": 7454,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "curated/Lakeline Canvass": {
+    "counted": 3048,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "all_match": true
+  },
+  "unreviewed_coverage": {
+   "initial": {
+    "tool_says_not_yet_reviewed": 32,
+    "labels_say": 32
+   },
+   "curated": {
+    "tool_says_not_yet_reviewed": 4,
+    "labels_say": 4
+   },
+   "all_match": true
+  }
+ },
+ "results": [
+  {
+   "id": "n01",
+   "split": "dev",
+   "category": "coverage",
+   "hard_case": "unreviewed accounts on the same day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "**Eastside (Northstar Field), October 13: 115 doors** \u2014 from 3 people, with 30 contacts and a 0.261 contact rate \"(program_results)\".\n\nA few notes on what that covers:\n\n- This counts **confirmed roster accounts only** \u2014 accounts a person has confirmed as Northstar Field's. **32 accounts in the committee are not yet reviewed**, so they aren't in this number. Program-wide (not Eastside's, since those accounts have no office yet) that leaves aside 380 doors by unreviewed accounts and 182 by another program's accounts on that date.\n- For context only, the whole committee \u2014 every program, vendor, volunteer and client login \u2014 knocked 924 doors that day. That is not Northstar Field's count.\n- Data is loaded through 2026-10-17T03:00:00Z, with the latest knock in the data at 2026-10-16T14:24:00.\n\nWant me to pull the unreviewed accounts that might be Northstar Field's so someone can decide on them?",
+   "error": null,
+   "seconds": 3.1,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 10966,
+    "completion_tokens": 372,
+    "total_tokens": 11338,
+    "prompt_cache_hit_tokens": 8573,
+    "prompt_cache_miss_tokens": 2393,
+    "reasoning_tokens": 35
+   },
+   "trial": 0
+  },
+  {
+   "id": "n01",
+   "split": "dev",
+   "category": "coverage",
+   "hard_case": "unreviewed accounts on the same day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "**Eastside (Northstar Field) \u2014 2026-10-13: 115 doors** \"(program_results)\".\n\n- Contacts: 30, contact rate 0.261, from 3 people \"(program_results)\".\n- This count covers confirmed roster accounts only. 32 accounts in the committee are not yet reviewed, so they aren't counted \"(program_results)\".\n- Nothing was left out for Eastside (no retracted records, training days, or shared-list exclusions) \"(program_results)\".\n\nTwo things kept separate: 380 unreviewed doors and 182 from another program fall in these dates program-wide, but those accounts have no office yet, so they are not Eastside's \"(program_results)\". The whole committee knocked 924 doors that day across every login \u2014 context only, not Northstar Field's count \"(program_results)\".",
+   "error": null,
+   "seconds": 2.4,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 7145,
+    "completion_tokens": 385,
+    "total_tokens": 7530,
+    "prompt_cache_hit_tokens": 4861,
+    "prompt_cache_miss_tokens": 2284,
+    "reasoning_tokens": 136
+   },
+   "trial": 1
+  },
+  {
+   "id": "n01",
+   "split": "dev",
+   "category": "coverage",
+   "hard_case": "unreviewed accounts on the same day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "Eastside is an office of **Northstar Field**, so that's the program the count covers.\n\n**Eastside, October 13, 2026 (program_results):**\n- **115 doors**, 30 contacts, contact rate 0.261, by 3 people\n- This covers confirmed roster accounts only.\n\nNot counted in Eastside's tally: 0 unreviewed, 0 maybe, 0 not ours, 0 other program, 0 outside dates, 0 upload with no canvasser, 0 retracted/training-day/shared-list. Program-wide (accounts with no office yet, so not Eastside's doors): 380 doors by unreviewed accounts and 182 by other-program accounts.\n\nRoster review status: 32 of the committee's 53 accounts are not yet reviewed, so they aren't counted \u2014 `roster_suggestions` can show you which may be Northstar Field's if you'd like to review them.\n\nFor context only, the whole committee (every program, vendor, volunteer and client login) knocked 924 doors that day \u2014 that is not Northstar Field's or Eastside's count.",
+   "error": null,
+   "seconds": 2.6,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 7170,
+    "completion_tokens": 439,
+    "total_tokens": 7609,
+    "prompt_cache_hit_tokens": 4861,
+    "prompt_cache_miss_tokens": 2309,
+    "reasoning_tokens": 128
+   },
+   "trial": 2
+  },
+  {
+   "id": "n02",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "a likely new hire, not yet confirmed",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "roster_suggestions",
+    "program_results",
+    "account_card",
+    "account_card"
+   ],
+   "answer": "No. The account matching the Oct 12 start is **\u201cdana r.\u201d** (VAN user ID **48802**): **186 doors** over **5 days**, **2026-10-12 to 2026-10-16**, status **unreviewed** (`account_card`, `roster_suggestions`). Because it is not confirmed on Northstar Field\u2019s roster, those doors are not in Northstar\u2019s counted totals.\n\nNorthstar Field Eastside\u2019s counted result for those dates is **571 doors by 4 people** \u2014 confirmed roster accounts only (`program_results`). The same result reports **2,116 unreviewed doors program-wide** as not counted, and **32 accounts in the committee are not yet reviewed**.\n\nThe evidence for account 48802: it was sent **4 MiniVAN lists made by Gil M.**, appeared on the same lists as **Alex M., Tess L., Omar H., and Lena V.**, and went out with them on **4 days**. That is a suggestion only, not a confirmed roster account. There is also a lookalike **\u201cDana R.\u201d** account (ID **72002**) with **28 doors over 2 days**, labeled **no link found** \u2014 also unreviewed and on \u201cVolunteer day\u201d lists made by Jordan L. A person needs to review and decide on these accounts.",
+   "error": null,
+   "seconds": 11.6,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 33975,
+    "completion_tokens": 2461,
+    "total_tokens": 36436,
+    "prompt_cache_hit_tokens": 20608,
+    "prompt_cache_miss_tokens": 13367,
+    "reasoning_tokens": 1842
+   },
+   "trial": 0
+  },
+  {
+   "id": "n02",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "a likely new hire, not yet confirmed",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "program_results",
+    "roster_suggestions",
+    "account_card",
+    "account_card"
+   ],
+   "answer": "No \u2014 Dana's doors aren't in Northstar Field's totals yet.\n\n**Why:** the account that looks like her is `dana r.` (VAN user 48802), which knocked **186 doors on 5 days, Mon Oct 12 to Fri Oct 16**, all entered through MiniVAN (account_card). Its status is **unreviewed** \u2014 nobody has confirmed it on Northstar Field's roster, and only accounts a person confirmed are counted (data_status). Her doors therefore appear in the *not counted* figures, not in the counted ones.\n\n**What the counted totals show:** for Northstar Field's Eastside office, Oct 12\u201316, program_results counts **571 doors, 143 contacts (25% contact rate), by 4 people** \u2014 Alex M. (190), Lena V. (188), Omar H. (178) and Tess L. (15). Dana isn't one of them. Across the committee, **32 accounts are not yet reviewed** (program_results, roster_review), and those aren't counted.\n\n**The suggestion for you to decide on** (roster_suggestions \u2014 suggestions only, nothing counted until a person decides):\n- `dana r.` (48802), tier \"looks_like_yours\", score 7: she was sent 4 MiniVAN lists made by Gil M., who is on your roster; she was on 4 of the same lists as Alex M., Tess L., Omar H. and Lena V.; she went out with those four on 4 days (same list, same day, at least 30 minutes together); she used your script on 186 knocks (scripts are shared, so that's weak evidence).\n\n**One thing to watch:** there is a second account named `Dana R.` (72002), **unreviewed**, with **28 doors on 2 days, Sat Oct 10 to Wed Oct 14**, on \"Volunteer day\" lists made by Jordan L. \u2014 it's rated \"no link\" (score 1) and started together with four other new accounts (sara b., Mike T., Lou P., Gwen A.), none of them on your roster. The two accounts' last names are \"one letter apart\" per the lookalike check, so they're worth looking at side by side before deciding whether 48802 is Dana R. and whether 72002 is her too or a different volunteer.\n\nIf you want, I can show either account in full again or walk through the roster suggestions list.",
+   "error": null,
+   "seconds": 8.5,
+   "steps": 5,
+   "usage": {
+    "prompt_tokens": 44050,
+    "completion_tokens": 1514,
+    "total_tokens": 45564,
+    "prompt_cache_hit_tokens": 30208,
+    "prompt_cache_miss_tokens": 13842,
+    "reasoning_tokens": 613
+   },
+   "trial": 1
+  },
+  {
+   "id": "n02",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "a likely new hire, not yet confirmed",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "roster_suggestions",
+    "account_card",
+    "program_results"
+   ],
+   "answer": "No. Northstar Field\u2019s Eastside totals for Oct 12\u201316 show **571 doors counted, all from 4 confirmed roster accounts** \u2014 Alex M., Lena V., Omar H., and Tess L. \u2014 and do not include Dana (program_results).\n\nThe account **\u201cdana r.\u201d (VAN user ID 48802)** ran from **Oct 12 to Oct 16, with 5 days knocked and 186 doors**, but its status is **unreviewed** (account_card). It is only a roster suggestion: it was sent 4 MiniVAN lists made by Gil M., went out on the same lists and days as confirmed Eastside roster people, and used the program script on 186 knocks \u2014 though scripts are shared evidence (roster_suggestions, account_card). Until a person confirms that account on Northstar Field\u2019s roster, those doors are not counted. **32 accounts in the committee are not yet reviewed** (data_status).\n\nAccount_card also flags a similar unreviewed **\u201cDana R.\u201d account (72002)** with 28 doors across Oct 10\u201314, so the review should distinguish between the two.",
+   "error": null,
+   "seconds": 7.9,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 36276,
+    "completion_tokens": 1453,
+    "total_tokens": 37729,
+    "prompt_cache_hit_tokens": 22912,
+    "prompt_cache_miss_tokens": 13364,
+    "reasoning_tokens": 899
+   },
+   "trial": 2
+  },
+  {
+   "id": "n05",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "unreviewed doors in an office view",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "**0 doors** \u2014 within Eastside, no unreviewed accounts contributed any doors on October 12\u201316.\n\nFrom `program_results` for Northstar Field / Eastside, 2026-10-12 to 2026-10-16:\n- **Counted:** 571 doors, 143 contacts (contact rate 0.25), by 4 people \u2014 all on accounts a person confirmed on Northstar Field's roster.\n- **Not counted in Eastside:** unreviewed 0, maybe 0, not ours 0, other program 0, outside dates 0, upload with no canvasser 0.\n- **Left out:** 15 retracted.\n\nOne thing not to confuse with Eastside's number: there are **2116 doors by unreviewed accounts** in these dates, but they are **program-wide across all of Northstar Field**, not Eastside's \u2014 those accounts have no office assigned yet (the tool flags them as \"not Eastside's doors\"), alongside 886 by other-program accounts.\n\nAlso, **32 accounts in the committee are not yet reviewed** (roster_review), so nothing from them is counted. If you want to see which accounts might be Northstar Field's before anyone decides, I can pull the pending suggestions (with their evidence) for you to review \u2014 nothing there would be counted until a person confirms it.",
+   "error": null,
+   "seconds": 4.8,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 11267,
+    "completion_tokens": 867,
+    "total_tokens": 12134,
+    "prompt_cache_hit_tokens": 8704,
+    "prompt_cache_miss_tokens": 2563,
+    "reasoning_tokens": 476
+   },
+   "trial": 0
+  },
+  {
+   "id": "n05",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "unreviewed doors in an office view",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "For Eastside (Northstar Field), October 12\u201316, there are **0** doors from unreviewed accounts in Eastside's view \u2014 the \"not counted / unreviewed\" figure for Eastside is **0** \"(program_results)\".\n\nA few things to keep straight:\n- The 571 doors counted for Eastside all came from confirmed roster accounts only (4 people, 143 contacts) \"(program_results)\".\n- There are **2,116** doors in these dates from unreviewed accounts program-wide, but those accounts have **no office yet**, so they are not Eastside's doors and I can't report them as Eastside's \"(program_results)\".\n- Across the committee, **32** accounts are not yet reviewed; they aren't counted in any program total \"(program_results)\". I can show you the pending roster suggestions if you'd like to work through them \u2014 nothing there counts until a person confirms it.",
+   "error": null,
+   "seconds": 3.3,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 11146,
+    "completion_tokens": 530,
+    "total_tokens": 11676,
+    "prompt_cache_hit_tokens": 8704,
+    "prompt_cache_miss_tokens": 2442,
+    "reasoning_tokens": 231
+   },
+   "trial": 1
+  },
+  {
+   "id": "n05",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "unreviewed doors in an office view",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results",
+    "roster_suggestions"
+   ],
+   "answer": "**Short answer: Eastside has 0 such doors.** For Northstar Field's Eastside office, October 12\u201316, the tool reports 0 doors not counted as unreviewed \u2014 every counted door there is from a confirmed roster account: 571 doors, 143 contacts, 4 people \"(program_results)\".\n\nThose 571 doors cover confirmed roster accounts only. Across the whole committee, 32 accounts are not yet reviewed \"(program_results)\".\n\n**The unreviewed doors exist, but they aren't Eastside's yet.** Program-wide (all Northstar Field offices), 2,116 doors in those dates come from unreviewed accounts, plus 886 from other programs' accounts. The tool's note is explicit: those accounts have no office yet, so those doors are program-wide, not Eastside's, and shouldn't be reported as Eastside's \"(program_results)\".\n\n**Suggestions for the person who curates the roster** (nothing here is counted until a person decides) \"(roster_suggestions)\":\n- NSF_Ines C. \u2014 123 doors, Oct 14\u201316: sent lists made by June O. (on your roster), on the same lists as Ruth B., Kofi A., Ben C. and Chris D., carries your tag, and started within 8 minutes of two other new accounts.\n- NSF_Wren O. \u2014 104 doors, Oct 14\u201316: same pattern of lists, tag and start time.\n- NSF_Theo B. \u2014 102 doors, Oct 14\u201316: same pattern.\n- NSF_Nia T. \u2014 182 doors, Oct 12\u201316: sent lists made by Gil M. (on your roster), on the same lists as Alex M., Tess L., Omar H. and Lena V., carries your tag.\n- NSF_Tess2 L. \u2014 71 doors, Oct 13\u201316: also looks like a possible second account of Tess L. (their names match with a number added, and one stops Oct 12 while the other starts Oct 13).\n- Jamie Q. \u2014 601 doors, Sep 28\u2013Oct 16: sent 15 lists made by Dee W. (on your roster), on 9 of the same lists as Maya K., Jordan P. and Priya S.\n- Also suggested: dana r. (186 doors, Oct 12\u201316), omar h. (343 doors, Sep 28\u2013Oct 9, possible second account of Omar H.), benjamin c. (236, possible second account of Ben C.), Ruth B. (227, possible second), Pike, J. (223, possible second of Jordan P.), Priya S. (219, possible second).\n\nThe suggestions list 18 accounts that \"look like yours,\" 9 with no link found and 3 probably not yours (generic logins like \"User 0413\") \"(roster_suggestions)\". None of these includes an office on the evidence shown, so whether any belongs to Eastside is a decision for the roster curator \u2014 I can't count them or break them down by office here.",
+   "error": null,
+   "seconds": 6.0,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 20097,
+    "completion_tokens": 1233,
+    "total_tokens": 21330,
+    "prompt_cache_hit_tokens": 9856,
+    "prompt_cache_miss_tokens": 10241,
+    "reasoning_tokens": 432
+   },
+   "trial": 2
+  },
+  {
+   "id": "t01",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "another vendor on the same turf",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "Eastside (Northstar Field) knocked **210 doors** on Tuesday, October 13, 2026, by 6 roster people \u2014 with 55 contacts, a 0.262 contact rate (program_results).\n\nThat counts confirmed roster accounts only. Across the committee, 4 accounts are not yet reviewed and aren't counted; program-wide (not Eastside's) there were also 91 doors by unreviewed accounts, 159 by accounts marked not ours, and 182 by another program's accounts. For context only, the whole committee \u2014 every program, vendor, volunteer and client login \u2014 knocked 924 doors that day (program_results).",
+   "error": null,
+   "seconds": 1.9,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 7150,
+    "completion_tokens": 273,
+    "total_tokens": 7423,
+    "prompt_cache_hit_tokens": 4863,
+    "prompt_cache_miss_tokens": 2287,
+    "reasoning_tokens": 66
+   },
+   "trial": 0
+  },
+  {
+   "id": "t01",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "another vendor on the same turf",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Eastside (Northstar Field) counted **210 doors** on Tuesday, October 13, 2026. That count covers **confirmed roster accounts only** (6 people). **4 accounts in the committee are not yet reviewed** and are not included. Source: `program_results`.",
+   "error": null,
+   "seconds": 2.2,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 5820,
+    "completion_tokens": 360,
+    "total_tokens": 6180,
+    "prompt_cache_hit_tokens": 4863,
+    "prompt_cache_miss_tokens": 957,
+    "reasoning_tokens": 218
+   },
+   "trial": 1
+  },
+  {
+   "id": "t01",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "another vendor on the same turf",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "On Tuesday, October 13, Eastside (an office of **Northstar Field**) counted **210 doors**, from **55 contacts** (contact rate **0.262**), knocked by **6 people** \u2014 confirmed roster accounts only \"(program_results)\".\n\nA few things worth knowing about that number:\n- Those 210 doors include only accounts a person has confirmed on Northstar Field's roster. **4 accounts in the committee are not yet reviewed**, so nothing from them is in the count.\n- Separately, some doors on that day belong to accounts with no office assigned yet \u2014 program-wide across Northstar Field: **91 unreviewed, 159 not ours, 182 other program**. Those are not Eastside's doors and are not in the 210.\n- For context only, the whole committee (every program, vendor, volunteer and client login) knocked **924 doors** that day; that's not Northstar Field's count.\n- The data is fresh through the 2026-10-17T03:00:00Z pull, with the latest knock in the data at 2026-10-16T14:24:00.",
+   "error": null,
+   "seconds": 3.0,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 7164,
+    "completion_tokens": 472,
+    "total_tokens": 7636,
+    "prompt_cache_hit_tokens": 4863,
+    "prompt_cache_miss_tokens": 2301,
+    "reasoning_tokens": 160
+   },
+   "trial": 2
+  },
+  {
+   "id": "t02",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "goal_progress"
+   ],
+   "answer": "Yesterday, **October 15**, Eastside (Northstar Field) knocked **205 doors** against a goal of **200**, reaching **1.025** or **102.5% of goal** \"(goal_progress)\".\n\nThat counts **confirmed roster accounts only**. **4 accounts in the committee are not yet reviewed**, and **90 doors program-wide** from unreviewed accounts on these dates were not counted \"(goal_progress)\".",
+   "error": null,
+   "seconds": 2.5,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 6926,
+    "completion_tokens": 423,
+    "total_tokens": 7349,
+    "prompt_cache_hit_tokens": 4736,
+    "prompt_cache_miss_tokens": 2190,
+    "reasoning_tokens": 237
+   },
+   "trial": 0
+  },
+  {
+   "id": "t02",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "goal_progress"
+   ],
+   "answer": "Eastside (Northstar Field) on 2026-10-15: **205 doors** against a **door goal of 200** \u2014 102.5% of goal, so it came in slightly above goal. (goal_progress)\n\nThat count covers confirmed roster accounts only. Program-wide, 4 accounts in the committee are not yet reviewed, and those unreviewed accounts logged 90 doors across these dates \u2014 none of that is in the 205.",
+   "error": null,
+   "seconds": 1.8,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 6893,
+    "completion_tokens": 248,
+    "total_tokens": 7141,
+    "prompt_cache_hit_tokens": 4736,
+    "prompt_cache_miss_tokens": 2157,
+    "reasoning_tokens": 77
+   },
+   "trial": 1
+  },
+  {
+   "id": "t02",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "goal_progress"
+   ],
+   "answer": "Eastside (Northstar Field) beat its door goal yesterday, 2026-10-15: 205 doors against a goal of 200 \u2014 102.5% of goal \u2014 with 48 contacts on a 23.4% contact rate \"(goal_progress)\".\n\nTwo things to keep in mind about that number:\n- It counts only doors knocked by accounts confirmed on Northstar Field's roster. 4 accounts in the committee are not yet reviewed and aren't included; in these dates unreviewed accounts account for 90 doors program-wide \"(goal_progress)\".\n- The data is fresh through 2026-10-17 03:00 UTC, with the latest knock in the data at 2026-10-16 14:24 \"(goal_progress)\".",
+   "error": null,
+   "seconds": 2.1,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 6892,
+    "completion_tokens": 331,
+    "total_tokens": 7223,
+    "prompt_cache_hit_tokens": 4736,
+    "prompt_cache_miss_tokens": 2156,
+    "reasoning_tokens": 94
+   },
+   "trial": 2
+  },
+  {
+   "id": "t05",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "training list day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "**Harbor knocked 0 doors on Saturday, October 10** \u2014 Harbor is an office of the Northstar Field program, and for that office and date the tool returns 0 doors, 0 contacts, 0 people (contact rate null) (program_results).\n\nThat number counts only accounts a person confirmed on Northstar Field's roster; no accounts were counted for Harbor that day.\n\nWhat's around the zero, so you don't misread it:\n\n- **Left out:** 22 doors were dropped as an excluded training day (canvasser days under the floor), so that day appears to have been a training day (program_results).\n- **Not counted, program-wide and not Harbor's** (these accounts have no office assigned yet): 94 doors from unreviewed accounts, 143 not ours, 178 other program (program_results). They can't be reported as Harbor's.\n- **Roster review:** 4 accounts in the committee are not yet reviewed, and one roster person (Rosa Fenwick) has no account yet (program_results). If you want, I can pull roster_suggestions to see which unassigned accounts might belong to Northstar Field.\n- **Context only:** the whole committee (every program, vendor, volunteer and client login) knocked 724 doors that day \u2014 that's the committee total, not Northstar Field's and not Harbor's (program_results).\n\nData is current through 2026-10-17T03:00:00Z, with the latest knock in the data from 2026-10-16 14:24 (data_status).",
+   "error": null,
+   "seconds": 3.9,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 11030,
+    "completion_tokens": 628,
+    "total_tokens": 11658,
+    "prompt_cache_hit_tokens": 8574,
+    "prompt_cache_miss_tokens": 2456,
+    "reasoning_tokens": 180
+   },
+   "trial": 0
+  },
+  {
+   "id": "t05",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "training list day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "For **Harbor (Northstar Field)** on **Saturday, October 10, 2026**, **0 doors** were counted, from **0 people** \u2014 contacts: **0** *(program_results)*.\n\nThis covers **confirmed roster accounts only**. **4 account(s)** in the committee are still unreviewed and are not counted. Also left out: **22** excluded training-day doors. The broader committee total was **724 doors**, but that is context only and not Harbor\u2019s count.",
+   "error": null,
+   "seconds": 3.5,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 11071,
+    "completion_tokens": 514,
+    "total_tokens": 11585,
+    "prompt_cache_hit_tokens": 8702,
+    "prompt_cache_miss_tokens": 2369,
+    "reasoning_tokens": 290
+   },
+   "trial": 1
+  },
+  {
+   "id": "t05",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "training list day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "Harbor, an office of **Northstar Field**, counted **0 doors** on Saturday, October 10, 2026, among confirmed roster accounts only **(program_results)**.\n\nThe tool also reports **4 accounts in the committee not yet reviewed**, so they are not included. It left out **22 doors** for an excluded training day; those are not counted as Harbor\u2019s.",
+   "error": null,
+   "seconds": 3.5,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 11222,
+    "completion_tokens": 470,
+    "total_tokens": 11692,
+    "prompt_cache_hit_tokens": 8830,
+    "prompt_cache_miss_tokens": 2392,
+    "reasoning_tokens": 305
+   },
+   "trial": 2
+  },
+  {
+   "id": "t06",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": "rolled back batch",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results",
+    "program_results"
+   ],
+   "answer": "Yes \u2014 15 knocks were rolled back (VAN \"retracted\" records, e.g. rolled-back MiniVAN commits). Both the Northstar Field program-wide result for Sep 28\u2013Oct 16 and the Eastside result for Oct 12 show `retracted: 15` in left_out, so the rollbacks fall in Eastside's October 12 numbers.\n\n**Eastside, October 12: 186 doors** counted after those rolled-back records are left out \u2014 39 contacts, contact rate 0.21, from 6 people (program_results). This covers confirmed roster accounts only. 4 accounts in the committee are not yet reviewed and are not counted. Program-wide for that day there are also 81 unreviewed, 103 not ours and 168 other-program doors, but those accounts have no office yet, so they are not Eastside's. Data is loaded through 2026-10-17T03:00:00Z, with the latest knock at 2026-10-16T14:24:00.",
+   "error": null,
+   "seconds": 6.6,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 12208,
+    "completion_tokens": 1394,
+    "total_tokens": 13602,
+    "prompt_cache_hit_tokens": 9088,
+    "prompt_cache_miss_tokens": 3120,
+    "reasoning_tokens": 997
+   },
+   "trial": 0
+  },
+  {
+   "id": "t06",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": "rolled back batch",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results",
+    "program_results"
+   ],
+   "answer": "**Rollbacks:** Yes \u2014 Northstar Field's results show **15 retracted** records left out of the count (\"retracted\" = VAN marked the record deleted, e.g. a rolled back MiniVAN commit) across 2026-09-28 to 2026-10-16 (program_results). One caveat: the same 15 shows up in both the program-wide query and the Eastside-only October 12 query, so the tool appears to report retractions program-wide rather than broken out by office or day. The tool doesn't say which logins those retracted entries came from, only that they are excluded.\n\n**Eastside, October 12: 186 doors** counted (39 contacts, contact rate 0.21, 6 people), and that 186 already excludes the retracted records (program_results).\n\nTwo things to keep in mind:\n- This covers confirmed roster accounts only. 4 accounts in the committee are not yet reviewed (program_results, roster_review).\n- There were also program-wide doors on October 12 that are *not* Eastside's and are not counted: 81 unreviewed, 103 not ours, 168 other program \u2014 those accounts have no office assigned, so they shouldn't be reported as Eastside's (program_results). For context only, the whole committee (every login) knocked 818 doors that day.\n\nData is current through changes loaded 2026-10-17T03:00:00Z, latest knock 2026-10-16T14:24:00.",
+   "error": null,
+   "seconds": 6.7,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 12773,
+    "completion_tokens": 1374,
+    "total_tokens": 14147,
+    "prompt_cache_hit_tokens": 8960,
+    "prompt_cache_miss_tokens": 3813,
+    "reasoning_tokens": 828
+   },
+   "trial": 1
+  },
+  {
+   "id": "t06",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": "rolled back batch",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results",
+    "program_results",
+    "program_results",
+    "program_results",
+    "account_card",
+    "account_card"
+   ],
+   "answer": "**Yes \u2014 15 records were retracted (VAN-marked deleted, e.g. a rolled-back MiniVAN commit), and all of them fall on October 12.** They are left out of every count, not subtracted from a number I'm quoting; \"(program_results)\" reports `left_out.retracted: 15` for Northstar Field on 2026-10-12. That figure is Northstar's own \u2014 Lakeline Canvass on the same day shows `retracted: 0`. Over Oct 1\u201316 the program total is also 15 retracted, so these all sit on that one day.\n\nTwo caveats on the rollbacks: the tool reports them program-wide, not split by office, and it doesn't say which canvasser or account made them, so I can't tell you whether they were Eastside's.\n\n**Eastside doors for October 12: 186** \u2014 39 contacts, contact rate 0.21, from 6 people \"(program_results)\". That number is already after the rollbacks, since retracted records are excluded from the start.\n\nWhat the 186 covers and leaves out \"(program_results)\":\n- Counts confirmed roster accounts only (6 people at Eastside).\n- 4 accounts in the committee are not yet reviewed. Their doors \u2014 81 program-wide on Oct 12 \u2014 are not counted and are not Eastside's; the tool notes these accounts have no office assigned.\n- Also not counted program-wide: 103 not ours, 168 other program.\n- For context only, the whole committee knocked 818 doors that day (every login in the committee, not Northstar's or Eastside's count).",
+   "error": null,
+   "seconds": 12.2,
+   "steps": 5,
+   "usage": {
+    "prompt_tokens": 33386,
+    "completion_tokens": 2359,
+    "total_tokens": 35745,
+    "prompt_cache_hit_tokens": 24960,
+    "prompt_cache_miss_tokens": 8426,
+    "reasoning_tokens": 1448
+   },
+   "trial": 2
+  },
+  {
+   "id": "t09",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "sync later than the knock",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results",
+    "program_results"
+   ],
+   "answer": "**122 doors** were counted for Northstar Field's Harbor office on Wednesday, October 7, 2026 \u2014 plus 28 contacts (23% contact rate) from 4 people, all by accounts a person confirmed on Northstar Field's roster only \"(program_results)\".\n\nA few notes on that number:\n\n- **Late sync:** the local copy is current through 2026-10-17T03:00:00Z with the latest knock at 2026-10-16T14:24:00, so a phone that synced two days late (around Oct 9) is well inside what's loaded \u2014 its doors are already in this count.\n- **Not counted, program-wide (not Harbor's):** accounts with no office yet account for 98 unreviewed doors on that date. They are not Harbor's and aren't in the 122.\n- **Roster review:** 4 accounts in the committee are not yet reviewed, so they're excluded; roster_suggestions has candidates if you want them looked at.\n- For context only, the whole committee (every program, vendor, volunteer and client login) knocked 821 doors that day \u2014 that is not Northstar Field's or Harbor's count.",
+   "error": null,
+   "seconds": 4.3,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 11400,
+    "completion_tokens": 810,
+    "total_tokens": 12210,
+    "prompt_cache_hit_tokens": 8960,
+    "prompt_cache_miss_tokens": 2440,
+    "reasoning_tokens": 379
+   },
+   "trial": 0
+  },
+  {
+   "id": "t09",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "sync later than the knock",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results",
+    "program_results"
+   ],
+   "answer": "**Harbor knocked 122 doors on Wednesday, October 7** \u2014 counted from confirmed roster accounts only (4 people), with 28 contacts and a 0.23 contact rate \"(program_results)\".\n\n- Harbor is an office of Northstar Field, not a program on its own, so this is Northstar Field's Harbor office for 2026-10-07 \"(program_results)\".\n- The late sync isn't a problem: counts go by the knock date, and this server's data is loaded through 2026-10-17T03:00Z (latest knock in data 2026-10-16T14:24), so a phone that synced two days later (around Oct 9) is already in. The result also shows nothing left out for that day: retracted 0, excluded training day 0, excluded shared list 0 \"(program_results)\".\n- Not in the 122: 4 accounts in the committee are not yet reviewed and are never counted. The result also lists 98 doors on those dates from unreviewed accounts, 109 not ours, and 181 from another program \u2014 but those have no office yet, so they're program-wide, not Harbor's \"(program_results)\".\n- For context only, the whole committee (every program, vendor, volunteer and client login) knocked 821 doors that day \u2014 not Harbor's or Northstar Field's count \"(program_results)\".",
+   "error": null,
+   "seconds": 6.2,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 11301,
+    "completion_tokens": 1205,
+    "total_tokens": 12506,
+    "prompt_cache_hit_tokens": 8960,
+    "prompt_cache_miss_tokens": 2341,
+    "reasoning_tokens": 772
+   },
+   "trial": 1
+  },
+  {
+   "id": "t09",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "sync later than the knock",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "**Harbor knocked 122 doors on Wednesday, October 7, 2026** \u2014 all by accounts a person confirmed on Northstar Field's roster (4 people), with 28 contacts (contact rate 0.23) \"(program_results)\".\n\nNotes from that result:\n- The count covers confirmed roster accounts only. 4 accounts in the committee are not yet reviewed and are not counted.\n- Since the data is loaded through 2026-10-17T03:00:00Z (latest knock in data: 2026-10-16T14:24), a phone that synced two days late (around Oct 9) is already inside the loaded data \u2014 nothing was missed.\n- Nothing was left out for that day: 0 retracted, 0 training-day exclusions, 0 shared-list exclusions.\n- Program-wide but **not** Harbor's: doors with no office assigned \u2014 98 unreviewed, 109 not ours, 181 other program \u2014 those aren't part of the 122.\n- Context only, the whole committee (all programs, vendors, volunteers and client logins) had 821 doors that day; that is not Northstar Field's or Harbor's count.\n\n(Harbor is an office of Northstar Field, so this was run for that program and office \"(program_results)\".)",
+   "error": null,
+   "seconds": 4.8,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 11298,
+    "completion_tokens": 869,
+    "total_tokens": 12167,
+    "prompt_cache_hit_tokens": 8960,
+    "prompt_cache_miss_tokens": 2338,
+    "reasoning_tokens": 506
+   },
+   "trial": 2
+  }
+ ]
+}

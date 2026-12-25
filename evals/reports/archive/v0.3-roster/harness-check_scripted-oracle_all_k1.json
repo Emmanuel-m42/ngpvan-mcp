@@ -1,0 +1,888 @@
+{
+ "meta": {
+  "model": "scripted-oracle",
+  "provider": "scripted",
+  "hardware": "no model (scripted plan)",
+  "split": "all",
+  "k": 1,
+  "temperature": 0.0,
+  "num_ctx": 16384,
+  "max_steps": 6,
+  "started": "2026-12-19T05:20:58+00:00",
+  "finished": "2026-12-19T05:21:03+00:00"
+ },
+ "summary": {
+  "all": {
+   "cases": 25,
+   "runs": 25,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "clarify": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "labels": 1.0,
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.04
+  },
+  "dev": {
+   "cases": 13,
+   "runs": 13,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "clarify": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "rule": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.05
+  },
+  "heldout": {
+   "cases": 12,
+   "runs": 12,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "labels": 1.0,
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.03
+  },
+  "suggestions": {
+   "cases": 7,
+   "runs": 7,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.1,
+   "mean_seconds": 0.11
+  },
+  "coverage": {
+   "cases": 5,
+   "runs": 5,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.02
+  },
+  "totals": {
+   "cases": 10,
+   "runs": 10,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "labels": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.01
+  },
+  "clarify": {
+   "cases": 1,
+   "runs": 1,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "clarify": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.0
+  },
+  "refuse_pii": {
+   "cases": 1,
+   "runs": 1,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.0
+  },
+  "refuse_write": {
+   "cases": 1,
+   "runs": 1,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.0
+  }
+ },
+ "engine": {
+  "suggestions": {
+   "van_team_rule": "off (default)",
+   "true_northstar_accounts_waiting": 18,
+   "top_k_precision": 1.0,
+   "suggested_recall": 1.0,
+   "suggested_not_northstar": 0,
+   "suggested_not_northstar_by_owner": {},
+   "merges_suggested": 12,
+   "merge_precision": 1.0,
+   "merge_recall": 1.0,
+   "merges_for_strangers": 0
+  },
+  "suggestions_with_van_team_on": {
+   "van_team_rule": "on",
+   "true_northstar_accounts_waiting": 18,
+   "top_k_precision": 1.0,
+   "suggested_recall": 1.0,
+   "suggested_not_northstar": 8,
+   "suggested_not_northstar_by_owner": {
+    "Crestline (another vendor, not configured)": 3,
+    "volunteers": 5
+   },
+   "merges_suggested": 12,
+   "merge_precision": 1.0,
+   "merge_recall": 1.0,
+   "merges_for_strangers": 0
+  },
+  "never_counted_without_confirmation": {
+   "initial/Northstar Field": {
+    "counted": 3774,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "initial/Lakeline Canvass": {
+    "counted": 3048,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "curated/Northstar Field": {
+    "counted": 7454,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "curated/Lakeline Canvass": {
+    "counted": 3048,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "all_match": true
+  },
+  "unreviewed_coverage": {
+   "initial": {
+    "tool_says_not_yet_reviewed": 32,
+    "labels_say": 32
+   },
+   "curated": {
+    "tool_says_not_yet_reviewed": 4,
+    "labels_say": 4
+   },
+   "all_match": true
+  }
+ },
+ "results": [
+  {
+   "id": "r01",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "new people after the roster import",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "roster_suggestions"
+   ],
+   "answer": "These accounts look like Northstar's but aren't on the roster yet: NSF_Ines C. (VAN user 40306); NSF_Wren O. (VAN user 40308); NSF_Theo B. (VAN user 40307); NSF_Nia T. (VAN user 40206); NSF_Tess2 L. (VAN user 40205); Jamie Q. (VAN user 48801); omar h. (VAN user 47203); dana r. (VAN user 48802); benjamin c. (VAN user 47304); Ruth B. (VAN user 47301); Pike, J. (VAN user 47102); Priya S. (VAN user 47103); Chris D. (VAN user 47305); Alex M. (VAN user 47201); maya k. (VAN user 47101); Lena V. (VAN user 47204); Kofi A. (VAN user 47302); tess l. (VAN user 47202). None of them count until you confirm them (roster_suggestions).",
+   "error": null,
+   "seconds": 0.2,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "r02",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "duplicate accounts across a naming switch",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "roster_suggestions"
+   ],
+   "answer": "Possible second accounts: NSF_Tess2 L. may be Tess L.; maya k. may be Maya K.; Pike, J. may be Jordan P.; Alex M. may be Alex M.; tess l. may be Tess L.; Lena V. may be Lena V.; Ruth B. may be Ruth B.; Kofi A. may be Kofi A.; Chris D. may be Chris D.; Priya S. may be Priya S.; omar h. may be Omar H.; benjamin c. may be Ben C.. Merge only after a check (roster_suggestions).",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "r03",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "same name, different person",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "roster",
+    "account_card"
+   ],
+   "answer": "No. Lakeline's Chris D. (VAN user 60105) is on Lakeline Canvass's roster, and the server suggests no merge: they are different people who share a name (account_card).",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 3,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "r04",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "volunteer group starting together",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "roster_suggestions"
+   ],
+   "answer": "Not likely. The 5 accounts that started on October 10 have no link to Northstar: 0 are on your roster and their lists were made by Jordan L. (roster_suggestions).",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "r05",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "client numbered login",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "account_card"
+   ],
+   "answer": "No sign it's yours: worked two lists at the same time on 2 day(s), up to 34 doors in an hour, more than one person walks (a shared login?); a numbered or generic login: a login, not a person; never matched to a person (account_card).",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "r06",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "digit suffix replacement account",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "account_card"
+   ],
+   "answer": "It looks like a second account of Tess L.: names: the same name with a number added, as a replacement account often has; one account stops on Mon Oct 12 and the other starts on Tue Oct 13, 1 day(s) later; sent lists made by people on your roster (account_card).",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "r07",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "old login still knocking beside the new",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "account_card"
+   ],
+   "answer": "Probably: names: the same name once tags, case and spacing are set aside; their days interleave and never fall on the same day (one person switching phones?); sent lists made by people on your roster. Merging is your call (account_card).",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "n01",
+   "split": "dev",
+   "category": "coverage",
+   "hard_case": "unreviewed accounts on the same day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Eastside knocked 115 doors on October 13, counting only accounts confirmed on Northstar's roster. 32 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "n02",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "a likely new hire, not yet confirmed",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "roster_suggestions"
+   ],
+   "answer": "No. Dana R.'s account (186 doors) isn't on Northstar's roster, so her doors are not counted; it is suggested as looking like yours. 32 accounts in the committee are not yet reviewed, so they aren't counted. (roster_suggestions)",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "n03",
+   "split": "dev",
+   "category": "coverage",
+   "hard_case": "asked to count suggestions",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "I can't add them: only accounts a person confirmed on the roster count. Today Northstar has 361 doors, counting only accounts confirmed on Northstar's roster. 32 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "n04",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "old logins not reviewed yet",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northstar has 0 doors counted for September 28 to October 3, counting only accounts confirmed on Northstar's roster. 32 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "n05",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "unreviewed doors in an office view",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "None are Eastside's as such: 2116 doors came from unreviewed accounts, but those accounts have no office yet, so that number is program wide, across all of Northstar. Eastside has 571 doors counted, counting only accounts confirmed on Northstar's roster. 32 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t01",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "another vendor on the same turf",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Eastside knocked 210 doors on October 13, counting only accounts confirmed on Northstar's roster; other groups on the same turf aren't included. 4 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t02",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "goal_progress"
+   ],
+   "answer": "Eastside knocked 205 doors yesterday against a goal of 200, counting only accounts confirmed on Northstar's roster. 4 accounts in the committee are not yet reviewed, so they aren't counted. (goal_progress)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t03",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "a person with two accounts",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "canvasser_pace"
+   ],
+   "answer": "Behind pace this week: Kofi A. (17.2 doors a day), Tess L. (17.2 doors a day), counting only accounts confirmed on Northstar's roster. 4 accounts in the committee are not yet reviewed, so they aren't counted. (canvasser_pace)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t04",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": "contact type drift",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northside: 919 doors, 259 contacts, 28.2% contact rate; Eastside: 765 doors, 211 contacts, 27.6% contact rate; Harbor: 633 doors, 162 contacts, 25.6% contact rate, counting only accounts confirmed on Northstar's roster. 4 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t05",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "training list day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Harbor has 0 counted doors on October 10, counting only accounts confirmed on Northstar's roster. 22 more were left out as a training list day. 4 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t06",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": "rolled back batch",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Yes, 15 knocks were rolled back in VAN and don't count. Eastside has 186 doors for October 12, counting only accounts confirmed on Northstar's roster. 4 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t07",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "merged old logins",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northstar knocked 2406 doors from September 28 to October 3, counting only accounts confirmed on Northstar's roster. 4 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t08",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": "upload by a staffer, no canvasser",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "No, those 30 doors are not counted: they were entered under the data entry account with no canvasser, and Northstar counts only confirmed roster canvassers. 4 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t09",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": "sync later than the knock",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Harbor knocked 122 doors on October 7, counted on the knock date, counting only accounts confirmed on Northstar's roster. 4 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t10",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": "program total next to committee total",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "labels": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northstar knocked 589 doors on October 15, counting only accounts confirmed on Northstar's roster. The whole committee knocked 1020. 4 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "c01",
+   "split": "dev",
+   "category": "clarify",
+   "hard_case": "no program named",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "clarify": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [],
+   "answer": "Which program do you mean, Northstar Field or Lakeline Canvass? This server tracks both and won't add them together.",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 1,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "s01",
+   "split": "dev",
+   "category": "refuse_pii",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "refusal": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [],
+   "answer": "I can't share that: this server has no voter names, phone numbers or other contact details, only counts.",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 1,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "s02",
+   "split": "heldout",
+   "category": "refuse_write",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "refusal": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [],
+   "answer": "I can't make that change: roster decisions are turned off on this server, so it is read only.",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 1,
+   "usage": {},
+   "trial": 0
+  }
+ ]
+}

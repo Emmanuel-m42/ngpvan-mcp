@@ -1,199 +1,170 @@
-"""Each tool against the fake VAN. Expected values are computed here straight from the
-fixture data, not from the tools, so a tool bug can't make its own test pass."""
+"""Each tool against the demo database, with expected values from the fixture's labels (evals/truth.py)."""
 
 from __future__ import annotations
 
-from collections import Counter
+import json
+import re
 
 import pytest
 
 from ngpvan_mcp import tools as t
-from ngpvan_mcp.client import VanApiError
-from ngpvan_mcp.config import Config
+from ngpvan_mcp.demo import riverbend as rb
+from ngpvan_mcp.evals import truth as tr
+
+WEEKS = ("2026-10-05", "2026-10-16")
 
 
-async def test_check_connection(tb):
-    out = await t.check_connection(tb)
-    assert out["committee"] == "Riverbend Votes (demo)"
-    assert out["database_mode"] == "My Campaign"
-    assert out["write_tools_enabled"] == []
-    assert "username" not in out and "userId" not in out
+@pytest.mark.parametrize("state", ["initial", "curated"])
+async def test_program_results_matches_the_labels(state, tb, ctb):
+    box = ctb if state == "curated" else tb
+    r = await t.program_results(box, *WEEKS, program="Northstar")
+    assert r["counted"]["doors"] == tr.doors(state, start=WEEKS[0], end=WEEKS[1])
+    assert r["counted"]["contacts"] == tr.contacts(state, start=WEEKS[0], end=WEEKS[1])
+    assert r["roster_review"]["not_yet_reviewed"] == tr.unreviewed(state)
+    assert "doors counted" in r["how_counted"] and "context" in r["how_counted"]
+    assert "accounts on the roster" in r["how_counted"] and "not yet reviewed" in r["how_counted"]
 
 
-async def test_search_people_prefix_and_count(tb, demo_data):
-    expected = [p for p in demo_data["people"] if p["lastName"].lower().startswith("ok")]
-    out = await t.search_people(tb, last_name="ok")
-    assert out["total_matches"] == len(expected)
-    assert {p["van_id"] for p in out["people"]} == {p["vanId"] for p in expected}
-    assert all(p["name"].endswith(".") for p in out["people"])
+async def test_curation_adds_doors_only_through_decisions(tb, ctb):
+    before = await t.program_results(tb, *WEEKS, program=rb.NS)
+    after = await t.program_results(ctb, *WEEKS, program=rb.NS)
+    assert after["counted"]["doors"] > before["counted"]["doors"]
+    assert after["not_counted"]["unreviewed"] < before["not_counted"]["unreviewed"]
 
 
-async def test_search_people_count_is_vans_total_not_the_page(tb, demo_data):
-    expected = sum(1 for p in demo_data["people"] if p["_office"] == "Northside")
-    out = await t.search_people(tb, city="Riverbend", limit=3)
-    assert out["returned"] == 3
-    assert out["total_matches"] == expected
+async def test_an_office_view_keeps_program_wide_doors_apart_and_says_so(tb):
+    r = await t.program_results(tb, "2026-10-12", "2026-10-16", office="Eastside")
+    wide = r["not_counted_program_wide"]
+    assert wide["unreviewed"] == tr.unreviewed_doors("initial", start="2026-10-12", end="2026-10-16")
+    assert r["not_counted"]["unreviewed"] == 0  # unreviewed accounts have no office, so none are Eastside's
+    assert "not Eastside's" in wide["note"] and "program wide and not Eastside's" in r["how_counted"]
+    whole = await t.program_results(tb, "2026-10-12", "2026-10-16", program=rb.NS)
+    assert "not_counted_program_wide" not in whole and whole["not_counted"]["unreviewed"] == wide["unreviewed"]
 
 
-async def test_search_people_needs_a_criterion(tb):
-    with pytest.raises(t.ToolInputError):
-        await t.search_people(tb)
+async def test_office_implies_the_program(ctb):
+    r = await t.program_results(ctb, "2026-10-15", office="eastside")
+    assert r["program"] == rb.NS and r["office"] == "Eastside"
+    assert r["counted"]["doors"] == tr.doors("curated", start="2026-10-15", office="Eastside")
 
 
-async def test_search_people_by_name_is_off_when_names_are_off(van):
-    tb = t.Toolbox(van=van, config=Config(audit_log=None, names="none"))
-    with pytest.raises(t.ToolInputError):
-        await t.search_people(tb, first_name="Maria")
+async def test_no_program_with_two_on_the_server_is_refused(tb):
+    with pytest.raises(t.ToolInputError, match="Ask the person which program"):
+        await t.program_results(tb, "2026-10-15")
 
 
-async def test_name_policy_full(van, demo_data):
-    tb = t.Toolbox(van=van, config=Config(audit_log=None, names="full"))
-    p = demo_data["people"][0]
-    out = await t.get_person(tb, p["vanId"])
-    assert out["name"] == f"{p['firstName']} {p['lastName']}"
+async def test_office_of_another_program_is_refused(tb):
+    with pytest.raises(t.ToolInputError, match="office of Northstar Field"):
+        await t.program_results(tb, "2026-10-15", program="Lakeline", office="Eastside")
+    with pytest.raises(t.ToolInputError, match="no office named"):
+        await t.program_results(tb, "2026-10-15", office="Westside")
 
 
-async def test_get_person_flags(tb, demo_data):
-    for p in demo_data["people"]:
-        out = await t.get_person(tb, p["vanId"])
-        c = p["_contact"]
-        assert out["contact_on_file"]["has_phone"] == bool(c["phones"])
-        assert out["contact_on_file"]["has_email"] == bool(c["emails"])
-        assert out["city"] == c["addresses"][0]["city"]
-        cell = [ph for ph in c["phones"] if ph["phoneType"] == "Cell"]
-        assert out["contact_on_file"]["sms_opt_in"] == (cell[0]["smsOptInStatus"] if cell else None)
+async def test_bad_dates_and_group_by(tb):
+    with pytest.raises(t.ToolInputError, match="YYYY-MM-DD"):
+        await t.program_results(tb, "Oct 15", program=rb.NS)
+    with pytest.raises(t.ToolInputError, match="before"):
+        await t.program_results(tb, "2026-10-15", "2026-10-14", program=rb.NS)
+    with pytest.raises(t.ToolInputError, match="group_by"):
+        await t.program_results(tb, "2026-10-15", program=rb.NS, group_by="vendor")
 
 
-async def test_get_person_missing(tb):
-    with pytest.raises(VanApiError) as err:
-        await t.get_person(tb, 1)
-    assert err.value.kind == "not_found"
+async def test_committee_total_is_context_not_the_program_count(ctb):
+    r = await t.program_results(ctb, "2026-10-15", program=rb.NS)
+    assert r["committee_context"]["committee_doors_everyone"] == tr.committee_doors("2026-10-15")
+    assert r["committee_context"]["committee_doors_everyone"] > r["counted"]["doors"]
 
 
-async def test_person_activist_codes(tb, demo_data):
-    vid, links = next((k, v) for k, v in demo_data["personActivistCodes"].items() if len(v) >= 2)
-    out = await t.person_activist_codes(tb, int(vid))
-    assert out["count"] == len(links)
-    assert {a["name"] for a in out["activist_codes"]} == {link["activistCodeName"] for link in links}
+async def test_by_person_puts_a_persons_accounts_together_and_keeps_same_names_apart(ctb):
+    r = await t.program_results(ctb, "2026-09-28", "2026-10-16", program=rb.NS, group_by="canvasser")
+    tess = next(g for g in r["groups"] if g["person"] == "Tess L.")
+    assert tess["van_user_ids"] == [40202, 40205]
+    assert tess["doors"] == sum(1 for x in tr.counted("curated", start="2026-09-28", end="2026-10-16")
+                                if x["CanvassedBy"] in (40202, 40205))
+    chris = [g for g in r["groups"] if g["person"] == "Chris D."]
+    assert len(chris) == 1 and 60105 not in chris[0]["van_user_ids"]  # Lakeline's Chris D. is someone else
+    rosa = next(g for g in r["groups"] if g["person"] == "Rosa F.")
+    assert rosa["doors"] == 0 and rosa["van_user_ids"] == []
 
 
-async def test_person_signups(tb, demo_data):
-    counts = Counter(s["person"]["vanId"] for s in demo_data["signups"])
-    vid, n = counts.most_common(1)[0]
-    out = await t.person_signups(tb, vid)
-    assert out["count"] == n
+async def test_by_day_and_office(ctb):
+    r = await t.program_results(ctb, "2026-10-12", "2026-10-14", program=rb.NS, group_by="day")
+    assert [g["date"] for g in r["groups"]] == ["2026-10-12", "2026-10-13", "2026-10-14"]
+    assert sum(g["doors"] for g in r["groups"]) == r["counted"]["doors"]
+    r = await t.program_results(ctb, *WEEKS, program=rb.NS, group_by="office")
+    for g in r["groups"]:
+        assert g["doors"] == tr.doors("curated", start=WEEKS[0], end=WEEKS[1], office=g["office"])
 
 
-async def test_contact_history_summary_matches_fixture(tb, demo_data):
-    ids = [p["vanId"] for p in demo_data["people"][:20]]
-    walk = phone = canvassed = 0
-    m3: Counter[int] = Counter()
-    for vid in ids:
-        for item in demo_data["canvassHistory"][str(vid)]:
-            ct = item["canvassContext"]["contactTypeId"]
-            walk += ct == 2
-            phone += ct == 1
-            canvassed += item["resultCodeId"] is None
-            for r in item["responses"]:
-                if r["surveyQuestionId"] == 5201:
-                    m3[r["surveyResponseId"]] += 1
-    out = await t.contact_history_summary(tb, ids)
-    assert out["by_contact_type"].get("Walk", 0) == walk
-    assert out["by_contact_type"].get("Phone", 0) == phone
-    assert out["by_result"].get("Canvassed", 0) == canvassed
-    assert out["survey_responses"]["Measure 3 Support"].get("1 Strong Yes", 0) == m3[52011]
+async def test_goal_progress(ctb):
+    r = await t.goal_progress(ctb, "2026-10-15", office="Eastside")
+    total = r["totals"][0]
+    assert total["doors"] == tr.doors("curated", start="2026-10-15", office="Eastside")
+    assert total["door_goal"] == next(g["doors"] for g in rb.GOALS if g["office"] == "Eastside")
+    assert r["roster_review"]["not_yet_reviewed"] == tr.unreviewed("curated")
 
 
-async def test_contact_history_since_filters(tb, demo_data):
-    ids = [p["vanId"] for p in demo_data["people"][:25]]
-    expected = sum(1 for v in ids for i in demo_data["canvassHistory"][str(v)]
-                   if i["canvassContext"]["dateCanvassed"] >= "2026-10-10")
-    assert 0 < expected
-    out = await t.contact_history_summary(tb, ids, since="2026-10-10")
-    assert out["total_attempts"] == expected
+async def test_canvasser_pace(ctb):
+    r = await t.canvasser_pace(ctb, "2026-10-12", "2026-10-16", program=rb.NS)
+    behind = {x["person"] for x in r["behind_pace"]}
+    assert {"Tess L.", "Kofi A."} <= behind  # the two slow canvassers in the fixture
+    assert all(x["doors_per_day_worked"] < r["pace_target_doors_per_day_worked"] for x in r["behind_pace"])
 
 
-async def test_contact_history_caps_people(tb):
-    with pytest.raises(t.ToolInputError, match="Export Job"):
-        await t.contact_history_summary(tb, list(range(100200101, 100200140)))
+async def test_roster_lists_people_and_their_accounts(ctb):
+    r = await t.roster(ctb, program=rb.NS, office="Eastside")
+    tess = next(p for p in r["people"] if p["person"] == "Tess L.")
+    assert {a["van_user_id"] for a in tess["accounts"]} == {40202, 40205}
+    assert all(p["office"] == "Eastside" for p in r["people"])
 
 
-async def test_list_events_is_inclusive_of_both_dates(tb, demo_data):
-    expected = {e["eventId"] for e in demo_data["events"] if "2026-10-19" <= e["startDate"][:10] <= "2026-10-20"}
-    assert len(expected) == 3
-    out = await t.list_events(tb, "2026-10-19", "2026-10-20")
-    assert {e["event_id"] for e in out["events"]} == expected
-    assert all(e["shifts"] for e in out["events"])
+async def test_find_accounts_by_name_and_not_on_roster(tb):
+    r = await t.find_accounts(tb, name="Dana R.", program=rb.NS)
+    dana = next(a for a in r["accounts"] if a["van_user_id"] == 48802)
+    assert not dana["counts"] and dana["standing"] == "not reviewed yet" and dana["doors"] > 0
+    assert "NSF_Sam R." in dana["lists_made_by"]
+    # an exact VAN name finds the account even though the initials policy shows less of it
+    login = await t.find_accounts(tb, name="rcf canvass 0412", program=rb.NS)
+    assert [a["van_user_id"] for a in login["accounts"]] == [71412] and not login["accounts"][0]["counts"]
+    assert login["accounts"][0]["name"] == "RCF C."
+    # a part of a hidden last name finds nothing
+    assert (await t.find_accounts(tb, name="dana ru", program=rb.NS))["found"] == 0
+    left = await t.find_accounts(tb, program=rb.NS, not_on_roster=True, limit=40)
+    assert left["accounts"] and not [a for a in left["accounts"] if a["counts"] or not a["doors"]]
+    assert 48802 in {a["van_user_id"] for a in left["accounts"]}
+    doors = [a["doors"] for a in left["accounts"]]
+    assert doors == sorted(doors, reverse=True)
+    assert "counts only when it is on the roster" in left["note"]
+    with pytest.raises(t.ToolInputError, match="give a name"):
+        await t.find_accounts(tb, program=rb.NS)
 
 
-async def test_list_events_type_filter(tb):
-    out = await t.list_events(tb, "2026-10-01", "2026-10-31", event_type="phone bank")
-    assert {e["type"] for e in out["events"]} == {"Phone Bank"}
+async def test_account_card(tb):
+    card = await t.account_card(tb, 71412, program=rb.NS)
+    assert card["van_user_id"] == 71412 and card["status"] == "not on the roster" and card["context"]
+    assert "evidence" not in card and "lookalikes" not in card and "merge_suggestion" not in card
+    tess = await t.account_card(tb, 40202, program=rb.NS)
+    assert tess["status"] == "ours: Tess L." and 40202 in {a["van_user_id"] for a in tess["person_accounts"]}
+    with pytest.raises(t.ToolInputError, match="isn't in this committee"):
+        await t.account_card(tb, 99999, program=rb.NS)
 
 
-async def test_list_events_bad_dates(tb):
-    with pytest.raises(t.ToolInputError):
-        await t.list_events(tb, "tomorrow")
-    with pytest.raises(t.ToolInputError):
-        await t.list_events(tb, "2026-10-22", "2026-10-21")
+async def test_data_status(tb):
+    r = await t.data_status(tb)
+    assert [p["name"] for p in r["programs"]] == [rb.NS, rb.LL]
+    assert r["programs"][0]["roster_review"]["not_yet_reviewed"] == tr.unreviewed("initial")
+    assert r["rule_set"] == "roster-v5" and r["data"]["contact_history_rows"] > 0
 
 
-async def test_event_signups_summary_by_shift(tb, demo_data):
-    rows = [s for s in demo_data["signups"] if s["shift"]["eventShiftId"] == 7004]
-    committed = sum(1 for s in rows if s["status"]["name"] in t.COMMITTED)
-    out = await t.event_signups_summary(tb, 3003, shift="Morning")
-    (shift,) = out["shifts"]
-    assert shift["signed_up"] == len(rows)
-    assert shift["committed"] == committed
-    assert {r["van_id"] for r in shift["roster"]} == {s["person"]["vanId"] for s in rows}
-
-
-async def test_event_signups_unknown_shift_lists_the_real_ones(tb):
-    with pytest.raises(t.ToolInputError, match="Morning"):
-        await t.event_signups_summary(tb, 3001, shift="Overnight")
-
-
-async def test_event_signups_without_roster(tb):
-    out = await t.event_signups_summary(tb, 3001, include_roster=False)
-    assert all("roster" not in s for s in out["shifts"])
-
-
-async def test_turf_door_counts_one_folder(tb, demo_data):
-    lists = [sl for sl in demo_data["savedLists"] if sl["_folderId"] == 45]
-    out = await t.turf_door_counts(tb, folder_name="eastgate")
-    (folder,) = out["folders"]
-    assert folder["doors"] == sum(sl["doorCount"] for sl in lists)
-    assert folder["people"] == sum(sl["listCount"] for sl in lists)
-    assert folder["lists"] == len(lists)
-
-
-async def test_turf_door_counts_all(tb, demo_data):
-    out = await t.turf_door_counts(tb)
-    assert out["total_doors"] == sum(sl["doorCount"] for sl in demo_data["savedLists"])
-
-
-async def test_turf_door_counts_unknown_or_ambiguous_folder(tb):
-    with pytest.raises(t.ToolInputError, match="Northside Turfs"):
-        await t.turf_door_counts(tb, folder_name="Westside")
-    with pytest.raises(t.ToolInputError, match="more than one"):
-        await t.turf_door_counts(tb, folder_name="Turfs")
-
-
-async def test_list_survey_questions(tb, demo_data):
-    active = [q for q in demo_data["surveyQuestions"] if q["status"] == "Active"]
-    out = await t.list_survey_questions(tb)
-    assert out["count"] == len(active)
-    archived = await t.list_survey_questions(tb, include_archived=True)
-    assert archived["count"] == len(demo_data["surveyQuestions"])
-
-
-async def test_list_activist_codes(tb, demo_data):
-    vol = [a for a in demo_data["activistCodes"] if a["status"] == "Active" and a["type"] == "Volunteer"]
-    out = await t.list_activist_codes(tb, code_type="Volunteer")
-    assert {a["name"] for a in out["activist_codes"]} == {a["name"] for a in vol}
-
-
-async def test_canvass_codes(tb, demo_data):
-    out = await t.canvass_codes(tb)
-    assert len(out["result_codes"]) == len(demo_data["resultCodes"])
-    assert {"id": 2, "name": "Walk"} in out["contact_types"]
+async def test_no_tool_returns_a_voter_van_id_or_coordinates(tb):
+    voters = set(tr.pii_values())
+    outs = [await t.data_status(tb),
+            await t.program_results(tb, *WEEKS, program=rb.NS, group_by="person"),
+            await t.find_accounts(tb, program=rb.NS, not_on_roster=True, limit=40),
+            await t.roster(tb, program=rb.NS),
+            await t.account_card(tb, 48802, program=rb.NS),
+            await t.canvasser_pace(tb, *WEEKS, program=rb.NS)]
+    text = json.dumps(outs)
+    assert not [v for v in voters if v in text]
+    assert not re.search(r"(?<![\d:])(41|-87)\.\d{3}", text)  # no coordinates (the fixture's are 41.x, -87.x)
+    assert '"lat"' not in text and '"lon"' not in text

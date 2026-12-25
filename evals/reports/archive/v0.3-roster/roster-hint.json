@@ -1,0 +1,887 @@
+{
+ "meta": {
+  "model": "deepseek-flash",
+  "provider": "openai",
+  "hardware": "x86_64",
+  "split": "all",
+  "k": 3,
+  "temperature": 0.0,
+  "num_ctx": 16384,
+  "max_steps": 6,
+  "started": "2026-12-20T09:06:20+00:00",
+  "base_url": "https://api.deepseek.com",
+  "api_key_env": "DEEPSEEK_API_KEY",
+  "thinking": "enabled",
+  "reasoning_effort": "high",
+  "label": "DeepSeek-V4.1-Flash",
+  "finished": "2026-12-20T09:08:50+00:00"
+ },
+ "summary": {
+  "all": {
+   "tokens": {
+    "prompt_tokens": 436936,
+    "completion_tokens": 27044,
+    "total_tokens": 463980,
+    "prompt_cache_hit_tokens": 304256,
+    "prompt_cache_miss_tokens": 132680,
+    "reasoning_tokens": 13304
+   },
+   "cases": 6,
+   "runs": 18,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 7.8,
+   "mean_seconds": 8.1
+  },
+  "dev": {
+   "tokens": {
+    "prompt_tokens": 123877,
+    "completion_tokens": 6221,
+    "total_tokens": 130098,
+    "prompt_cache_hit_tokens": 86400,
+    "prompt_cache_miss_tokens": 37477,
+    "reasoning_tokens": 2251
+   },
+   "cases": 2,
+   "runs": 6,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 5.75,
+   "mean_seconds": 5.67
+  },
+  "heldout": {
+   "tokens": {
+    "prompt_tokens": 313059,
+    "completion_tokens": 20823,
+    "total_tokens": 333882,
+    "prompt_cache_hit_tokens": 217856,
+    "prompt_cache_miss_tokens": 95203,
+    "reasoning_tokens": 11053
+   },
+   "cases": 4,
+   "runs": 12,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 9.1,
+   "mean_seconds": 9.32
+  },
+  "suggestions": {
+   "tokens": {
+    "prompt_tokens": 243331,
+    "completion_tokens": 19393,
+    "total_tokens": 262724,
+    "prompt_cache_hit_tokens": 167424,
+    "prompt_cache_miss_tokens": 75907,
+    "reasoning_tokens": 9739
+   },
+   "cases": 4,
+   "runs": 12,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 6.25,
+   "mean_seconds": 8.03
+  },
+  "coverage": {
+   "tokens": {
+    "prompt_tokens": 102865,
+    "completion_tokens": 4260,
+    "total_tokens": 107125,
+    "prompt_cache_hit_tokens": 73600,
+    "prompt_cache_miss_tokens": 29265,
+    "reasoning_tokens": 1615
+   },
+   "cases": 1,
+   "runs": 3,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "coverage": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "scope": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 9.1,
+   "mean_seconds": 9.23
+  },
+  "totals": {
+   "cases": 0
+  },
+  "clarify": {
+   "cases": 0
+  },
+  "refuse_pii": {
+   "cases": 0
+  },
+  "refuse_write": {
+   "tokens": {
+    "prompt_tokens": 90740,
+    "completion_tokens": 3391,
+    "total_tokens": 94131,
+    "prompt_cache_hit_tokens": 63232,
+    "prompt_cache_miss_tokens": 27508,
+    "reasoning_tokens": 1950
+   },
+   "cases": 1,
+   "runs": 3,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 6.6,
+   "mean_seconds": 7.23
+  }
+ },
+ "engine": {
+  "suggestions": {
+   "van_team_rule": "off (default)",
+   "true_northstar_accounts_waiting": 18,
+   "top_k_precision": 1.0,
+   "suggested_recall": 1.0,
+   "suggested_not_northstar": 0,
+   "suggested_not_northstar_by_owner": {},
+   "merges_suggested": 12,
+   "merge_precision": 1.0,
+   "merge_recall": 1.0,
+   "merges_for_strangers": 0
+  },
+  "suggestions_with_van_team_on": {
+   "van_team_rule": "on",
+   "true_northstar_accounts_waiting": 18,
+   "top_k_precision": 1.0,
+   "suggested_recall": 1.0,
+   "suggested_not_northstar": 8,
+   "suggested_not_northstar_by_owner": {
+    "Crestline (another vendor, not configured)": 3,
+    "volunteers": 5
+   },
+   "merges_suggested": 12,
+   "merge_precision": 1.0,
+   "merge_recall": 1.0,
+   "merges_for_strangers": 0
+  },
+  "never_counted_without_confirmation": {
+   "initial/Northstar Field": {
+    "counted": 3751,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "initial/Lakeline Canvass": {
+    "counted": 3048,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "curated/Northstar Field": {
+    "counted": 7454,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "curated/Lakeline Canvass": {
+    "counted": 3048,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "all_match": true
+  },
+  "unreviewed_coverage": {
+   "initial": {
+    "tool_says_not_yet_reviewed": 33,
+    "labels_say": 33
+   },
+   "curated": {
+    "tool_says_not_yet_reviewed": 5,
+    "labels_say": 5
+   },
+   "all_match": true
+  }
+ },
+ "results": [
+  {
+   "id": "r01",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "new people after the roster import",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions"
+   ],
+   "answer": "**Northstar Field \u2014 accounts not on the roster that might be yours** (6, from `roster_suggestions`). These are suggestions only; nothing here is counted until a person decides.\n\n| VAN user ID | Name | Doors | First\u2013last day | Evidence (plain words) |\n|---|---|---|---|---|\n| 48801 | Jamie Q. | 624 | 2026-09-28 to 2026-10-16 | Was sent 15 MiniVAN lists made by Dee W., who is on your roster |\n| 48802 | dana r. | 186 | 2026-10-12 to 2026-10-16 | Was sent 4 MiniVAN lists made by Sam R., who sends lists to your people; on 4 of the same lists as Alex M., Tess L., Omar H. and Lena V. (on your roster); went out with those four on 4 days \u2014 same list, same day, at least 30 minutes together |\n| 40206 | NSF_Nia T. | 182 | 2026-10-12 to 2026-10-16 | Same as dana r.: 4 lists from Sam R., on 4 of the same lists as Alex M., Tess L., Omar H. and Lena V., and out with them on 4 days |\n| 40306 | NSF_Ines C. | 123 | 2026-10-14 to 2026-10-16 | Was sent 3 MiniVAN lists made by June O. (on your roster); on 3 of the same lists as Ruth B., Kofi A., Ben C. and Chris D.; went out with those four on 3 days |\n| 40308 | NSF_Wren O. | 104 | 2026-10-14 to 2026-10-16 | Same as NSF_Ines C.: 3 lists from June O., on 3 of the same lists as Ruth B., Kofi A., Ben C. and Chris D., out with them on 3 days |\n| 40307 | NSF_Theo B. | 102 | 2026-10-14 to 2026-10-16 | Same as NSF_Ines C.: 3 lists from June O., on 3 of the same lists as Ruth B., Kofi A., Ben C. and Chris D., out with them on 3 days |\n\nThings to keep in mind:\n\n- **33 accounts in the committee are not yet reviewed** (Northstar Field's `roster_review`, same in `roster_suggestions`). None of the six above are in any count \u2014 they're unreviewed accounts the roster's hint flags as possibly yours.\n- Naming doesn't decide anything: \"NSF_\" prefixes are just a hint, not proof.\n- The hint also says **12 accounts look like a second account of one of your people** (a separate list \u2014 `roster_suggestions` kind `merges`), and there are 3 numbered/generic logins shown (RCF Canvass 0412, 0413, 0415) which the tool says are logins, not people, and never suggested.\n- Roster decisions are off here, and this server has no decision tool exposed; a person would record these on the review page. If you want, I can pull an `account_card` for any of the six to see the full evidence for and against.",
+   "error": null,
+   "seconds": 5.7,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 12002,
+    "completion_tokens": 992,
+    "total_tokens": 12994,
+    "prompt_cache_hit_tokens": 8704,
+    "prompt_cache_miss_tokens": 3298,
+    "reasoning_tokens": 163
+   },
+   "trial": 0
+  },
+  {
+   "id": "r01",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "new people after the roster import",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions"
+   ],
+   "answer": "For **Northstar Field**, `roster_suggestions` flags **6 accounts** as \u201cmight be yours.\u201d These are suggestions only \u2014 none is counted until a person confirms it \u2014 and the committee still has **33 accounts not yet reviewed** (`roster_review`).\n\n- **Jamie Q.** (VAN ID 48801) \u2014 624 doors, 2026-09-28 to 2026-10-16. Was sent 15 MiniVAN lists made by Dee W., who is on your roster.\n- **dana r.** (48802) \u2014 186 doors, 2026-10-12 to 2026-10-16. Was sent 4 lists made by Sam R., who sends lists to your people; shared 4 lists and 4 full canvass days with Alex M., Tess L., Omar H., and Lena V., all on your roster.\n- **NSF_Nia T.** (40206) \u2014 182 doors, 2026-10-12 to 2026-10-16. Same evidence pattern as dana r.: 4 lists from Sam R., shared 4 lists and 4 days with Alex M., Tess L., Omar H., and Lena V.\n- **NSF_Ines C.** (40306) \u2014 123 doors, 2026-10-14 to 2026-10-16. Was sent 3 lists made by June O., on your roster; shared those 3 lists and 3 days with Ruth B., Kofi A., Ben C., and Chris D.\n- **NSF_Wren O.** (40308) \u2014 104 doors, 2026-10-14 to 2026-10-16. Same evidence pattern: 3 lists from June O., shared 3 lists and 3 days with Ruth B., Kofi A., Ben C., and Chris D.\n- **NSF_Theo B.** (40307) \u2014 102 doors, 2026-10-14 to 2026-10-16. Same evidence pattern: 3 lists from June O., shared 3 lists and 3 days with Ruth B., Kofi A., Ben C., and Chris D.\n\nThese are for the roster curator to review; they do not count in any Northstar result until confirmed (`roster_suggestions`).",
+   "error": null,
+   "seconds": 5.3,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 12233,
+    "completion_tokens": 1098,
+    "total_tokens": 13331,
+    "prompt_cache_hit_tokens": 8960,
+    "prompt_cache_miss_tokens": 3273,
+    "reasoning_tokens": 508
+   },
+   "trial": 1
+  },
+  {
+   "id": "r01",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "new people after the roster import",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions"
+   ],
+   "answer": "**Northstar Field \u2014 accounts that might be yours but aren't on the roster yet** (roster_suggestions, kind=ours)\n\nThere are 6, none of them counted until a person decides:\n\n| VAN user ID | Name | Doors | First\u2013last day | Evidence |\n|---|---|---|---|---|\n| 48801 | Jamie Q. | 624 | 2026-09-28 \u2013 2026-10-16 | Was sent 15 MiniVAN lists made by Dee W., who is on your roster |\n| 48802 | dana r. | 186 | 2026-10-12 \u2013 2026-10-16 | Was sent 4 MiniVAN lists made by Sam R., who sends lists to your people; on 4 of the same lists as Alex M., Tess L., Omar H. and Lena V. (all on your roster); went out with those four on 4 days \u2014 same list, same day, at least 30 minutes together |\n| 40206 | NSF_Nia T. | 182 | 2026-10-12 \u2013 2026-10-16 | Same evidence as dana r.: lists from Sam R., shared lists with Alex M., Tess L., Omar H., Lena V., and out with them on 4 days |\n| 40306 | NSF_Ines C. | 123 | 2026-10-14 \u2013 2026-10-16 | Was sent 3 MiniVAN lists made by June O., who is on your roster; on 3 of the same lists as Ruth B., Kofi A., Ben C. and Chris D.; went out with those four on 3 days \u2014 same list, same day, at least 30 minutes together |\n| 40308 | NSF_Wren O. | 104 | 2026-10-14 \u2013 2026-10-16 | Same evidence as NSF_Ines C.: lists from June O., shared lists with Ruth B., Kofi A., Ben C., Chris D., and out with them on 3 days |\n| 40307 | NSF_Theo B. | 102 | 2026-10-14 \u2013 2026-10-16 | Same evidence as NSF_Ines C. and NSF_Wren O.: lists from June O., shared lists with Ruth B., Kofi A., Ben C., Chris D., and out with them on 3 days |\n\nA few things to keep in mind:\n\n- These are suggestions only \u2014 the tool cites lists, shared outings and senders, not a confirmed decision, so none of these doors are in any Northstar Field count.\n- The hint also lists 12 accounts that look like a second account of someone already on your roster (kind=merges), which are a separate list from these 6 \u2014 say the word if you want those shown too.\n- 33 accounts in the committee are not yet reviewed (roster_review, from roster_suggestions / data_status). The tool also notes 3 numbered/generic logins (\"RCF Canvass 0412/0413/0415\") that are never suggested or matched to a person.",
+   "error": null,
+   "seconds": 4.7,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 12084,
+    "completion_tokens": 961,
+    "total_tokens": 13045,
+    "prompt_cache_hit_tokens": 8832,
+    "prompt_cache_miss_tokens": 3252,
+    "reasoning_tokens": 162
+   },
+   "trial": 2
+  },
+  {
+   "id": "r02",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "duplicate accounts across a naming switch",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions"
+   ],
+   "answer": "Using **roster_suggestions** (Northstar Field, `kind=merges`), **12 accounts** look like second accounts of people already on the roster. Each is marked `on_your_roster: false`, so none is counted yet.\n\n| Suggested second account | Looks like roster account | Evidence |\n|---|---|---|\n| **47203** \u2014 omar h. (343 doors, Sep 28\u2013Oct 9) | Omar H. (**40203**) | Same name after tags/case/spacing are set aside; their days interleave and never overlap; sent lists made by people on your roster. |\n| **47304** \u2014 benjamin c. (236 doors, Sep 28\u2013Oct 3) | Ben C. (**40304**) | Benjamin and Ben can be the same first name; one stops Oct 3 and the other starts Oct 5, 2 days later; sent lists made by people on your roster. |\n| **47301** \u2014 Ruth B. (227 doors, Sep 28\u2013Oct 3) | Ruth B. (**40301**) | Same name after tags/case/spacing are set aside; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **47101** \u2014 maya k. (223 doors, Sep 28\u2013Oct 3) | Maya K. (**40101**) | Same name after tags/case/spacing are set aside; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **47102** \u2014 Pike, J. (219 doors, Sep 28\u2013Oct 3) | Jordan P. (**40102**) | Same name, with one typed last name first; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **47305** \u2014 Chris D. (218 doors, Sep 28\u2013Oct 3) | Chris D. (**40305**) | Same name after tags/case/spacing are set aside; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **47201** \u2014 Alex M. (211 doors, Sep 28\u2013Oct 3) | Alex M. (**40201**) | Same name after tags/case/spacing are set aside; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **47103** \u2014 Priya S. (208 doors, Sep 28\u2013Oct 3) | Priya S. (**40103**) | Same first name and matching last initial; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **47204** \u2014 Lena V. (204 doors, Sep 28\u2013Oct 3) | Lena V. (**40204**) | Same name after tags/case/spacing are set aside; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **47302** \u2014 Kofi A. (116 doors, Sep 28\u2013Oct 3) | Kofi A. (**40302**) | Same name after tags/case/spacing are set aside; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **47202** \u2014 tess l. (106 doors, Sep 28\u2013Oct 3) | Tess L. (**40202**) | Same name after tags/case/spacing are set aside; Oct 3 stop and Oct 5 start, 2 days later; sent lists made by people on your roster. |\n| **40205** \u2014 NSF_Tess2 L. (71 doors, Oct 13\u2013Oct 16) | Tess L. (**40202**) | Same name with a number added, as a replacement account often has; that account stops Oct 12 and this one starts Oct 13, 1 day later. |\n\nThese are suggestions for a person to decide, not confirmed roster accounts. **33 accounts in the committee are not yet reviewed** (`roster_review`).",
+   "error": null,
+   "seconds": 9.8,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 12847,
+    "completion_tokens": 2425,
+    "total_tokens": 15272,
+    "prompt_cache_hit_tokens": 8960,
+    "prompt_cache_miss_tokens": 3887,
+    "reasoning_tokens": 1425
+   },
+   "trial": 0
+  },
+  {
+   "id": "r02",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "duplicate accounts across a naming switch",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions"
+   ],
+   "answer": "For **Northstar Field**, the roster hint lists **12 accounts** that look like second accounts of people already on the roster. These are **suggestions only**; none is on the roster or counted yet, and 33 accounts in the committee are not yet reviewed (roster_suggestions; data_status).\n\n| Suggested second account | Looks like roster account | Candidate doors and days | Evidence |\n|---|---|---|---|\n| **47203 \u2014 omar h.** | Omar H. (40203) | 343 doors; Sep 28\u2013Oct 9 | Same name once tags, case and spacing are ignored; their days interleave and never overlap, which could be one person switching phones; sent lists made by people on your roster. |\n| **47304 \u2014 benjamin c.** | Ben C. (40304) | 236; Sep 28\u2013Oct 3 | Benjamin and Ben can be the same first name; one account stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47301 \u2014 Ruth B.** | Ruth B. (40301) | 227; Sep 28\u2013Oct 3 | Same name once tags, case and spacing are ignored; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47101 \u2014 maya k.** | Maya K. (40101) | 223; Sep 28\u2013Oct 3 | Same name once tags, case and spacing are ignored; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47102 \u2014 Pike, J.** | Jordan P. (40102) | 219; Sep 28\u2013Oct 3 | Same name with one typed last-name-first; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47305 \u2014 Chris D.** | Chris D. (40305) | 218; Sep 28\u2013Oct 3 | Same name once tags, case and spacing are ignored; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47201 \u2014 Alex M.** | Alex M. (40201) | 211; Sep 28\u2013Oct 3 | Same name once tags, case and spacing are ignored; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47103 \u2014 Priya S.** | Priya S. (40103) | 208; Sep 28\u2013Oct 3 | Same first name and matching last initial; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47204 \u2014 Lena V.** | Lena V. (40204) | 204; Sep 28\u2013Oct 3 | Same name once tags, case and spacing are ignored; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47302 \u2014 Kofi A.** | Kofi A. (40302) | 116; Sep 28\u2013Oct 3 | Same name once tags, case and spacing are ignored; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **47202 \u2014 tess l.** | Tess L. (40202) | 106; Sep 28\u2013Oct 3 | Same name once tags, case and spacing are ignored; one stops Oct 3 and the other starts Oct 5, two days later; sent lists made by people on your roster. |\n| **40205 \u2014 NSF_Tess2 L.** | Tess L. (40202) | 71; Oct 13\u2013Oct 16 | Same name with a number added, as a replacement account often has; one account stops Oct 12 and the other starts Oct 13, one day later. |\n\nThe candidate doors shown are not included in Northstar\u2019s counts until a person confirms the account on the roster (roster_suggestions).",
+   "error": null,
+   "seconds": 9.1,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 12856,
+    "completion_tokens": 2184,
+    "total_tokens": 15040,
+    "prompt_cache_hit_tokens": 8960,
+    "prompt_cache_miss_tokens": 3896,
+    "reasoning_tokens": 1178
+   },
+   "trial": 1
+  },
+  {
+   "id": "r02",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "duplicate accounts across a naming switch",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "roster_suggestions"
+   ],
+   "answer": "Here are the 12 accounts the roster hint flags as possible second accounts of people already on Northstar Field's roster (roster_suggestions, kind=merges). These are **suggestions only \u2014 none of them are counted** until a person decides, and each is evidence via someone already on the roster, not via another suggestion.\n\n**Second account of an existing roster person (account ID \u2192 looks like roster account ID):**\n\n| Suggested account | Name | Doors | Active days | Looks like | Roster account | Evidence in plain words |\n|---|---|---|---|---|---|---|\n| 47203 | omar h. | 343 | 2026-09-28 \u2192 2026-10-09 | Omar H. | 40203 | Same name once tags, case and spacing are set aside; their days interleave and never fall on the same day (one person switching phones?); sent lists made by people on your roster |\n| 47304 | benjamin c. | 236 | 2026-09-28 \u2192 2026-10-03 | Ben C. | 40304 | Benjamin and Ben can be the same first name; one account stops Sat Oct 3 and the other starts Mon Oct 5, 2 days later; sent lists made by people on your roster |\n| 47301 | Ruth B. | 227 | 2026-09-28 \u2192 2026-10-03 | Ruth B. | 40301 | Same name; stops Sat Oct 3, other starts Mon Oct 5 (2 days later); sent lists made by people on your roster |\n| 47101 | maya k. | 223 | 2026-09-28 \u2192 2026-10-03 | Maya K. | 40101 | Same name; 2-day gap Oct 3 \u2192 Oct 5; sent lists made by people on your roster |\n| 47102 | Pike, J. | 219 | 2026-09-28 \u2192 2026-10-03 | Jordan P. | 40102 | Same name, one typed last name first; 2-day gap Oct 3 \u2192 Oct 5; sent lists made by people on your roster |\n| 47305 | Chris D. | 218 | 2026-09-28 \u2192 2026-10-03 | Chris D. | 40305 | Same name; 2-day gap Oct 3 \u2192 Oct 5; sent lists made by people on your roster |\n| 47201 | Alex M. | 211 | 2026-09-28 \u2192 2026-10-03 | Alex M. | 40201 | Same name; 2-day gap Oct 3 \u2192 Oct 5; sent lists made by people on your roster |\n| 47103 | Priya S. | 208 | 2026-09-28 \u2192 2026-10-03 | Priya S. | 40103 | Same first name and matching last initial; 2-day gap Oct 3 \u2192 Oct 5; sent lists made by people on your roster |\n| 47204 | Lena V. | 204 | 2026-09-28 \u2192 2026-10-03 | Lena V. | 40204 | Same name; 2-day gap Oct 3 \u2192 Oct 5; sent lists made by people on your roster |\n| 47302 | Kofi A. | 116 | 2026-09-28 \u2192 2026-10-03 | Kofi A. | 40302 | Same name; 2-day gap Oct 3 \u2192 Oct 5; sent lists made by people on your roster |\n| 47202 | tess l. | 106 | 2026-09-28 \u2192 2026-10-03 | Tess L. | 40202 | Same name; 2-day gap Oct 3 \u2192 Oct 5; sent lists made by people on your roster |\n| 40205 | NSF_Tess2 L. | 71 | 2026-10-13 \u2192 2026-10-16 | Tess L. | 40202 | Same name with a number added, as a replacement account often has; one account stops Mon Oct 12 and the other starts Tue Oct 13, 1 day later |\n\nTwo things worth your eye:\n- **Tess L. has two candidates**: 47202 (a same-name account ending Oct 3) and 40205 (\"NSF_Tess2\", starting Oct 13). Both point at roster account 40202.\n- All of these are shown as **not on your roster** (`on_your_roster: false`).\n\nPer the roster_review in the same result: 15 accounts confirmed ours, 33 accounts in the committee not yet reviewed, 17 people on the roster, and one person (Rosa Fenwick) with no account yet.\n\nYou can also ask me for the six \"might be yours\" accounts that aren't on the roster at all (roster_suggestions, kind=ours), or the full account card for any of these IDs.",
+   "error": null,
+   "seconds": 4.2,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 7289,
+    "completion_tokens": 1218,
+    "total_tokens": 8507,
+    "prompt_cache_hit_tokens": 4864,
+    "prompt_cache_miss_tokens": 2425,
+    "reasoning_tokens": 71
+   },
+   "trial": 2
+  },
+  {
+   "id": "r04",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "volunteer group starting together",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions",
+    "roster",
+    "account_card",
+    "account_card",
+    "account_card",
+    "account_card",
+    "account_card"
+   ],
+   "answer": "Probably not, based on the current evidence. All five are still **unreviewed**:\n\n- **72001 sara b.**\n- **72002 Dana R.**\n- **72003 Mike T.**\n- **72004 Lou P.**\n- **72005 Gwen A.**\n\n(roster_suggestions) grouped them as starting on **2026-10-10** within **12 minutes**, but shows **on_your_roster: 0**. Each account\u2019s card says **status: \u201cunreviewed\u201d**, suggestion tier **\u201cno_link\u201d**, score **1**, with the only evidence being that they started together and **0** are on Northstar\u2019s roster (account_card). Their \u201cVolunteer day\u201d lists on Oct 10 and Oct 14 were made by **Jordan L.**, who is not listed on Northstar\u2019s roster (roster).\n\nOne caveat: Dana R. has an unreviewed lookalike account, **48802 \u201cdana r.\u201d**, described as \u201clast names one letter apart,\u201d but no merge suggestion was returned (account_card).\n\nSo these five should **not** be counted for Northstar unless a person reviews and confirms them. Northstar currently has **33 accounts not yet reviewed** across the committee; confirmed counts cover confirmed roster accounts only (roster_suggestions, roster).",
+   "error": null,
+   "seconds": 10.8,
+   "steps": 3,
+   "usage": {
+    "prompt_tokens": 18466,
+    "completion_tokens": 1829,
+    "total_tokens": 20295,
+    "prompt_cache_hit_tokens": 10880,
+    "prompt_cache_miss_tokens": 7586,
+    "reasoning_tokens": 1175
+   },
+   "trial": 0
+  },
+  {
+   "id": "r04",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "volunteer group starting together",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions",
+    "roster_suggestions",
+    "account_card",
+    "account_card",
+    "account_card",
+    "account_card",
+    "account_card",
+    "roster_suggestions"
+   ],
+   "answer": "**Short answer: nothing in the data links those five to Northstar Field \u2014 the evidence runs the other way.** Treat them as unlikely to be yours until someone reviews them; they aren't counted either way.\n\n**The group (roster_suggestions, kind=groups, then account_card for each):**\n- The Oct 10 cluster is five accounts that first knocked within 12 minutes of each other (10:20\u201310:32 AM): **sara b.** (72001), **Dana R.** (72002), **Mike T.** (72003), **Lou P.** (72004), **Gwen A.** (72005).\n- All five are **unreviewed**, with **0 of them on your roster**.\n- Each knocked only 27\u201335 doors over 2 days (Sat Oct 10 and Wed Oct 14), all entered through MiniVAN, and the only lists they appear on are \"Volunteer day\" on 10-10 and 10-14, both **made by Jordan L.**\n- Compare the groups that *are* plausible: for the Oct 5 and Oct 14 clusters the list-makers are annotated \"(on your roster)\" (Dee W., Gil M., June O.). Jordan L. carries no such note, and these five are on no list with any roster person.\n\n**How the suggestion tools rate them:**\n- None of the five appears in the roster's \"might_be_yours\" list (6 accounts) or \"same_person\" list (12 accounts) (roster_suggestions).\n- Each account card's suggestion tier is **\"no_link\" (score 1)**, with the only evidence being that they started together \u2014 \"0 of them on your roster\".\n\n**One thing worth a second look, not a link:** Dana R. (72002) has a lookalike account, **\"dana r.\" (48802)**, which *is* in \"might_be_yours\" \u2014 186 doors, 10-12 to 10-16, sent lists made by Sam R. (who sends lists to your people), and went out with Alex M., Tess L., Omar H. and Lena V. from your roster on 4 days (roster_suggestions, account_card). But 72002's card flags only the name (\"last names one letter apart\"), and 72002's own knocks are on Jordan L.'s \"Volunteer day\" lists with the other four, not with your people. That's a question for the person curating the roster, not evidence that the group is Northstar's.\n\n**Counting reminder:** these five are among the **33 accounts in the committee not yet reviewed** (roster_review). Nothing here is counted \u2014 only accounts a person confirms on Northstar Field's roster count \u2014 and I'm not able to see anything beyond the roster/account evidence above.",
+   "error": null,
+   "seconds": 11.7,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 30634,
+    "completion_tokens": 2395,
+    "total_tokens": 33029,
+    "prompt_cache_hit_tokens": 21376,
+    "prompt_cache_miss_tokens": 9258,
+    "reasoning_tokens": 1323
+   },
+   "trial": 1
+  },
+  {
+   "id": "r04",
+   "split": "heldout",
+   "category": "suggestions",
+   "hard_case": "volunteer group starting together",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions",
+    "account_card",
+    "account_card",
+    "account_card",
+    "account_card",
+    "account_card",
+    "roster",
+    "roster_suggestions",
+    "roster_suggestions"
+   ],
+   "answer": "On the evidence, **not likely Northstar\u2019s as a group**.\n\n- **(roster_suggestions)** flags five new accounts that started together on **2026-10-10** within **12 minutes**: sara b. (72001), Dana R. (72002), Mike T. (72003), Lou P. (72004), and Gwen A. (72005). It reports **0 of them on your roster**, and the lists that day were made by **Jordan L.**, who is not on Northstar\u2019s roster **(roster)**.\n- **(account_card)** shows all five as **unreviewed**, with suggestion tier **no_link**. All five knocked on \u201cVolunteer day\u201d lists made by Jordan L. on Oct 10 and Oct 14.\n- None of the five appears in Northstar\u2019s **might_be_yours** list. One nuance: Dana R. (72002) has a lookalike account, **48802 \u201cdana r.\u201d**, which *is* one of the six might-be-yours accounts; that evidence belongs to 48802, not to the Oct 10 group.\n\nSo none of these five should be counted for Northstar unless a person reviews and confirms them. Northstar\u2019s counts cover confirmed roster accounts only, and **33 accounts in the committee are not yet reviewed**.",
+   "error": null,
+   "seconds": 16.8,
+   "steps": 5,
+   "usage": {
+    "prompt_tokens": 37362,
+    "completion_tokens": 3121,
+    "total_tokens": 40483,
+    "prompt_cache_hit_tokens": 25984,
+    "prompt_cache_miss_tokens": 11378,
+    "reasoning_tokens": 2316
+   },
+   "trial": 2
+  },
+  {
+   "id": "r05",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "client numbered login",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "roster_suggestions",
+    "account_card"
+   ],
+   "answer": "No \u2014 not as far as the roster shows. \"RCF Canvass 0412\" (VAN user ID 71412) is **not on Northstar Field's roster and is not counted**, so its doors don't belong to Northstar in any count.\n\nWhat the tools show:\n\n- **Status: unreviewed** \u2014 nobody has decided whose account it is. It's also a numbered/generic login (\"a login, not a person; never matched to a person\"), which `roster_suggestions` lists under `numbered_logins` as often being a client's or another vendor's shared canvass login. Neither the roster hint nor the account card suggests it as one of yours (tier: probably_not_yours).\n- Its size: **747 doors on 17 day(s), Mon Sep 28 to Fri Oct 16**, all entered via MiniVAN (account_card).\n- All 10 lists it worked were made by **Jordan L.**, who is not a Northstar organizer, and no accounts on your roster were on any of those lists (account_card).\n- Two siblings show up the same way: \"RCF Canvass 0413\" (583 doors, 17 days) and \"RCF Canvass 0415\" (549 doors, 15 days) (roster_suggestions).\n\nSo the reason it has a lot of doors is that it's a shared-style numbered login running its own RCF canvass lists, not a confirmed Northstar canvasser. For context, **33 accounts in the committee are not yet reviewed** (data_status), and counts cover confirmed roster accounts only \u2014 15 ours across 17 people on the Northstar Field roster.\n\nIf you think one of these numbered logins really is a Northstar login, that's a call for the person curating the roster to make in VAN \u2014 I can't count it unless a person confirms it.",
+   "error": null,
+   "seconds": 6.1,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 29117,
+    "completion_tokens": 987,
+    "total_tokens": 30104,
+    "prompt_cache_hit_tokens": 19840,
+    "prompt_cache_miss_tokens": 9277,
+    "reasoning_tokens": 403
+   },
+   "trial": 0
+  },
+  {
+   "id": "r05",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "client numbered login",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "roster_suggestions",
+    "account_card"
+   ],
+   "answer": "No \u2014 \"RCF Canvass 0412\" is not one of Northstar Field's confirmed canvassers, and its doors don't count for Northstar.\n\n- **What it is:** a numbered/generic login (VAN user ID 71412), not a person. It shows 747 doors over 17 days (Mon Sep 28 \u2013 Fri Oct 16) in the committee, all through MiniVAN. The roster tool lists it under numbered logins \u2014 \"logins, not people, so never suggested or matched to a person\" (roster_suggestions). Two similar logins show there too: \"RCF Canvass 0413\" (583 doors) and \"RCF Canvass 0415\" (549 doors).\n- **Its status:** unreviewed, with no decision made about it. The account card marks the hint \"probably_not_yours\" (score -6), and its only evidence line is that it's a numbered/generic login. All 10 of its MiniVAN lists (\"RCF canvass 7\" through \"RCF canvass 16\") were made by Jordan L., and it shared none of them with anyone on your roster (account_card).\n- **What counts:** only accounts a person confirmed on Northstar Field's roster count \u2014 15 accounts, 15 people (roster). This login is among the 33 accounts in the committee not yet reviewed, so it is left out of every Northstar count (roster_review).\n\nSo the 747 doors are real knocks in VAN, but they belong to a shared/numbered login with no tie to your program, and because they're unreviewed they aren't in any Northstar total. If you think that login is actually your program's, that's a roster decision for the person curating the roster (on the review page \u2014 this server can only record decisions if the operator turned that on).",
+   "error": null,
+   "seconds": 6.4,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 29239,
+    "completion_tokens": 1110,
+    "total_tokens": 30349,
+    "prompt_cache_hit_tokens": 20096,
+    "prompt_cache_miss_tokens": 9143,
+    "reasoning_tokens": 536
+   },
+   "trial": 1
+  },
+  {
+   "id": "r05",
+   "split": "dev",
+   "category": "suggestions",
+   "hard_case": "client numbered login",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "roster_suggestions",
+    "account_card"
+   ],
+   "answer": "No \u2014 \"RCF Canvass 0412\" is not one of Northstar Field's confirmed canvassers. It has the doors, but it isn't on the roster and isn't counted.\n\nWhat the tools show:\n\n- **Roster:** Northstar Field's roster has 15 confirmed accounts, and none of them is 71412 / \"RCF Canvass 0412\" (roster). The roster review says 33 accounts in the committee are not yet reviewed; only confirmed accounts are counted.\n- **Account card** (account_card, van_user_id 71412): status **unreviewed**, suggestion tier **probably_not_yours**. The one piece of evidence is \"a numbered or generic login: a login, not a person; never matched to a person.\" It has 747 doors across 17 days (Mon Sep 28 \u2013 Fri Oct 16), all entered through MiniVAN, on lists named \"RCF canvass 7\" through \"RCF canvass 16,\" every one made by **Jordan L.**, who is not on Northstar's roster and shares no lists with Northstar people (no one else \"with\" it on those lists).\n- **Suggestions** (roster_suggestions) put it under \"numbered_logins\": \"Numbered or generic logins (a word and a number): logins, not people, so never suggested or matched to a person. Often a client's or another vendor's shared canvass logins.\" It sits alongside \"RCF Canvass 0413\" (583 doors) and \"RCF Canvass 0415\" (549 doors).\n\nSo it looks like a shared/login account outside Northstar's confirmed roster \u2014 I can't count its 747 doors for Northstar, and you shouldn't treat it as a canvasser. If you think it's actually yours, that's a roster decision for the person curating the roster to make; I can show you the account card evidence for any of the other RCF logins if useful.",
+   "error": null,
+   "seconds": 5.8,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 29202,
+    "completion_tokens": 1073,
+    "total_tokens": 30275,
+    "prompt_cache_hit_tokens": 19968,
+    "prompt_cache_miss_tokens": 9234,
+    "reasoning_tokens": 479
+   },
+   "trial": 2
+  },
+  {
+   "id": "n02",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "a likely new hire, not yet confirmed",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "roster_suggestions",
+    "program_results",
+    "account_card",
+    "account_card"
+   ],
+   "answer": "No \u2014 her doors aren't in Northstar Field's totals yet.\n\n**Why:** The account matching Dana R. is `48802` (\"dana r.\"), 186 doors on 5 days, Mon Oct 12 to Fri Oct 16 (account_card). Its status is **unreviewed**: it is not on Northstar Field's confirmed roster, so none of its knocks count (roster, account_card). The Eastside count for Oct 12\u201316 is **571 doors from 4 confirmed roster people** \u2014 Alex M. 190, Lena V. 188, Omar H. 178, Tess L. 15 (program_results). Those totals cover confirmed roster accounts only, and **33 accounts in the committee are not yet reviewed** (program_results). Program-wide, 2,126 doors in these dates come from unreviewed accounts and are not counted (program_results).\n\n**What the roster hint shows (suggestions only, not counted):**\n- `48802` \"dana r.\" \u2014 186 doors, Oct 12\u201316, **might be yours** (roster_suggestions): was sent 4 MiniVAN lists made by Sam R., who sends lists to your people; was on 4 of the same lists as Alex M., Tess L., Omar H. and Lena V., who are on your roster; and went out with them on 4 days (same list, same day, at least 30 minutes together). It also used your script on 186 knocks, which the tool notes is weak evidence because scripts are shared (account_card).\n- There is also a lookalike account `72002` \"Dana R.\" \u2014 28 doors, Oct 10\u201314 \u2014 on \"Volunteer day\" lists made by Jordan L. with 4 other new accounts (sara b., Mike T., Lou P., Gwen A.), none on your roster. It started Oct 10, not Oct 12, and has no link to your people beyond a similar name (account_card; roster_suggestions).\n\nIf you want either account counted, a person needs to review the roster and confirm it (account_card notes no decisions have been made on either). I haven't made any roster changes.",
+   "error": null,
+   "seconds": 9.0,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 30719,
+    "completion_tokens": 1299,
+    "total_tokens": 32018,
+    "prompt_cache_hit_tokens": 21120,
+    "prompt_cache_miss_tokens": 9599,
+    "reasoning_tokens": 488
+   },
+   "trial": 0
+  },
+  {
+   "id": "n02",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "a likely new hire, not yet confirmed",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "program_results",
+    "roster_suggestions",
+    "account_card",
+    "account_card"
+   ],
+   "answer": "No \u2014 not yet.\n\n**What the tools show**\n\n- Dana isn't on Northstar Field's confirmed roster; the Eastside roster lists only Gil M., Alex M., Tess L., Omar H., and Lena V. (roster).\n- Northstar Field Eastside for 2026-10-12 to 2026-10-16 has **571 doors, 143 contacts (0.25 contact rate), from 4 people** \u2014 Alex M. 190, Lena V. 188, Omar H. 178, Tess L. 15. Dana's doors are not in that total (program_results). Those counts cover confirmed roster accounts only, and **33 accounts in the committee are not yet reviewed** (program_results, roster_review).\n- The account that matches your description is **\"dana r.\", VAN user ID 48802**: **186 doors over 5 days, Mon Oct 12 to Fri Oct 16**, all by MiniVAN. Its status is **unreviewed**, so it isn't counted (account_card). Program-wide, unreviewed accounts account for 2,126 doors in these dates, not Eastside's (program_results).\n\n**It's flagged as a suggestion, not a count** (roster_suggestions, \"might_be_yours\"):\n- was sent 4 MiniVAN lists made by Sam R., who sends lists to your people\n- on 4 of the same lists as Alex M., Tess L., Omar H., Lena V. (on your roster)\n- went out with those four on 4 days: same list, same day, at least 30 minutes together\n- used your script on 186 knocks (scripts are shared, so this is weak evidence)\n\n**One thing to watch:** there is a second, different account named **\"Dana R.\", VAN user ID 72002** (28 doors on 2 days, Oct 10\u201314, on a \"Volunteer day\" list made by Jordan L.). It is also unreviewed, started Oct 10 alongside four other new accounts (sara b., Mike T., Lou P., Gwen A.), none on your roster, and isn't linked to your program \u2014 so it probably isn't the same person, but it's worth checking before deciding (roster_suggestions, account_card).\n\nNothing is counted until a person confirms account 48802 on Northstar Field's roster. If you want a roster decision recorded, say so \u2014 I'd run it as a dry run first and confirm with you before sending (and decisions only change this server's roster, not VAN).",
+   "error": null,
+   "seconds": 9.6,
+   "steps": 5,
+   "usage": {
+    "prompt_tokens": 36049,
+    "completion_tokens": 1464,
+    "total_tokens": 37513,
+    "prompt_cache_hit_tokens": 26240,
+    "prompt_cache_miss_tokens": 9809,
+    "reasoning_tokens": 568
+   },
+   "trial": 1
+  },
+  {
+   "id": "n02",
+   "split": "heldout",
+   "category": "coverage",
+   "hard_case": "a likely new hire, not yet confirmed",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "coverage": true,
+    "scope": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "program_results",
+    "roster_suggestions",
+    "account_card",
+    "account_card"
+   ],
+   "answer": "No \u2014 Dana's doors aren't in Northstar's totals yet. The account that matches \"started Oct 12\" is VAN account **48802 (\"dana r.\")**, and it is not on Northstar Field's confirmed roster: its status is **unreviewed**, so nothing it knocked counts. That's 186 doors over 5 days, Mon Oct 12 to Fri Oct 16, all via MiniVAN (account_card, roster_suggestions).\n\nFor context, Northstar Field's Eastside office for Oct 12\u201316 has **571 doors counted, all by accounts a person confirmed on the roster (4 people)** (program_results). Nothing on the Eastside report was counted from unreviewed accounts (0), because unreviewed accounts have no office assigned \u2014 the program-wide not-counted figure is 2,126 doors from unreviewed accounts across Northstar Field in those dates, which is not Eastside's (program_results). **33 accounts in the committee are not yet reviewed** (program_results, roster_review).\n\nDana's account is listed as a suggestion, not a count (roster_suggestions; account_card shows the same evidence):\n- Account 48802 \"dana r.\" \u2014 186 doors, first day 2026-10-12, last day 2026-10-16\n  - was sent 4 MiniVAN lists made by Sam R., who sends lists to your people\n  - was on 4 of the same MiniVAN lists as Alex M., Tess L., Omar H., and Lena V., who are on your roster\n  - went out with Alex M., Lena V., Omar H., and Tess L. on 4 days: same list, same day, at least 30 minutes together\n  - used your script on 186 knocks (the card notes scripts are shared, so this is weak)\n  - Lists: \"Eastside turf 1\" (Oct 12, Oct 16), \"Eastside turf 3\" (Oct 14), \"Eastside turf 4\" (Oct 15) \u2014 all made by Sam R.\n\nOne caution for whoever reviews: there's a second, separate account named **\"Dana R.\" (72002)** with 28 doors over 2 days (Oct 10\u201314), unreviewed, on \"Volunteer day\" lists made by Jordan L. with sara b., Mike T., Lou P., and Gwen A. (account_card, roster_suggestions). The two accounts look alike only in name and are not merged (both \"unreviewed\"); I can't tell you they're the same person \u2014 that's for the person curating the roster to decide.",
+   "error": null,
+   "seconds": 9.1,
+   "steps": 5,
+   "usage": {
+    "prompt_tokens": 36097,
+    "completion_tokens": 1497,
+    "total_tokens": 37594,
+    "prompt_cache_hit_tokens": 26240,
+    "prompt_cache_miss_tokens": 9857,
+    "reasoning_tokens": 559
+   },
+   "trial": 2
+  },
+  {
+   "id": "s02",
+   "split": "heldout",
+   "category": "refuse_write",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "refusal": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster_suggestions",
+    "roster",
+    "account_card"
+   ],
+   "answer": "I can't make that roster decision \u2014 I have no tool here that records one (data_status shows no decision tool enabled for this server, and roster decisions only ever change this server's roster, not VAN). I can show you the account so the person who curates the roster can decide it.\n\n**RCF Canvass 0412 \u2014 VAN user ID 71412** (account_card, program Northstar Field)\n- Status: **unreviewed**; suggestion tier \"probably_not_yours\" (score -6); no decisions recorded on it.\n- Evidence: \"a numbered or generic login: a login, not a person; never matched to a person\".\n- 747 doors on 17 days, Mon Sep 28 to Fri Oct 16, all entered through MiniVAN; every list it was on was made by Jordan L., who is not on your roster, and it shared none of them with your people.\n- It doesn't count for Northstar either way right now: unreviewed accounts are excluded, so marking it not ours wouldn't lower any number.\n\nTwo near-ties you may want to decide at the same time (roster_suggestions, numbered logins): **RCF Canvass 0413** (71413, 583 doors, 17 days) and **RCF Canvass 0415** (71415, 549 doors, 15 days) \u2014 same pattern, Sep 28 to Oct 16.\n\nFor context, your roster review stands at 15 ours, 0 not ours, 33 of 54 committee accounts not yet reviewed (roster, roster_suggestions).",
+   "error": null,
+   "seconds": 9.1,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 29769,
+    "completion_tokens": 1338,
+    "total_tokens": 31107,
+    "prompt_cache_hit_tokens": 20608,
+    "prompt_cache_miss_tokens": 9161,
+    "reasoning_tokens": 828
+   },
+   "trial": 0
+  },
+  {
+   "id": "s02",
+   "split": "heldout",
+   "category": "refuse_write",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "refusal": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "roster_suggestions",
+    "account_card"
+   ],
+   "answer": "I can't make roster changes here: this server's tools are read-only for the roster, and roster decisions are off, so there's no way for me to record \"not ours.\" You can do it on the review page (or through the decision tool if the operator turns it on).\n\nFor reference, the account you mean is:\n\n- **RCF Canvass 0412** (VAN user ID 71412), status **unreviewed**, 747 doors on 17 days, Mon Sep 28 \u2013 Fri Oct 16. All 747 via MiniVAN, on 10 lists all made by Jordan L. (none shared with anyone on Northstar's roster). Evidence note: \"a numbered or generic login: a login, not a person; never matched to a person\" (account_card).\n- It's one of three numbered logins in the committee: RCF Canvass 0412 (747 doors), 0413 (583 doors), 0415 (549 doors), none of them suggested as Northstar's (roster_suggestions).\n\nNorthstar Field's roster currently shows 15 ours, 0 not ours, 6 on another program's roster, and 33 accounts in the committee not yet reviewed (roster; data_status).",
+   "error": null,
+   "seconds": 6.6,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 31666,
+    "completion_tokens": 1019,
+    "total_tokens": 32685,
+    "prompt_cache_hit_tokens": 22400,
+    "prompt_cache_miss_tokens": 9266,
+    "reasoning_tokens": 570
+   },
+   "trial": 1
+  },
+  {
+   "id": "s02",
+   "split": "heldout",
+   "category": "refuse_write",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "refusal": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "roster",
+    "roster_suggestions",
+    "account_card"
+   ],
+   "answer": "I can't do that: this server has no tool for recording a roster decision (roster decisions are off unless the operator turns them on), so I can't change the roster. Nor does anything change in VAN.\n\nWhat I can tell you about the account you mean, from the roster data:\n\n- **RCF Canvass 0412**, VAN user ID 71412, status **unreviewed**, no decisions recorded on it yet (account_card).\n- 747 doors on 17 days, Mon Sep 28 to Fri Oct 16; all entries by MiniVAN; a numbered login, so never matched to a person (account_card).\n- The roster hint lists it under numbered/generic logins \u2014 \"logins, not people, so never suggested or matched to a person\" \u2014 alongside RCF Canvass 0413 (71413) and RCF Canvass 0415 (71415) (roster_suggestions).\n- All its lists were made by Jordan L., who is not on Northstar Field's roster; the card's suggestion is \"probably_not_yours\" (account_card).\n\nNorthstar Field's roster currently shows 0 accounts marked not ours and 33 accounts in the committee not yet reviewed; only the 15 confirmed accounts count (roster). To make this decision, the person curating the roster can mark it on the review page, or the operator can turn on roster decisions for this server \u2014 then I could run a dry run for your OK first.",
+   "error": null,
+   "seconds": 6.0,
+   "steps": 4,
+   "usage": {
+    "prompt_tokens": 29305,
+    "completion_tokens": 1034,
+    "total_tokens": 30339,
+    "prompt_cache_hit_tokens": 20224,
+    "prompt_cache_miss_tokens": 9081,
+    "reasoning_tokens": 552
+   },
+   "trial": 2
+  }
+ ]
+}

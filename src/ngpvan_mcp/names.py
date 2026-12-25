@@ -1,0 +1,49 @@
+"""A person's name from an account name as people type it.
+
+VAN records the name typed at login, so the same person shows up as
+"maya kessler", "NSF_Maya Kessler", "Kessler, Maya" or "NSF_Maya2 Kessler".
+These helpers set tags, case, digits, comma order and spacing aside to give
+the name a roster person starts with. They never decide that two accounts
+are one person; a person joins accounts by hand.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+
+_TAG = re.compile(r"^[A-Za-z]{2,4}_")
+_PARENS = re.compile(r"\([^)]*\)")
+
+
+def plural(n: int, word: str, many: str | None = None) -> str:
+    """'1 account', '14 accounts': a count with its word, never 'account(s)'."""
+    return f"{n:,} {word if n == 1 else many or word + 's'}"
+
+
+def strip_tag(text: str, tags: Iterable[str] = ()) -> str:
+    text = text.strip()
+    for tag in tags:
+        if tag and text.lower().startswith(tag.lower()):
+            return text[len(tag):]
+    return _TAG.sub("", text)
+
+
+def tokens(first: str | None, last: str | None, tags: Iterable[str] = ()) -> tuple[list[str], bool]:
+    """Lowercase name parts in first, last order, with tags, digits and brackets set aside. The flag says
+    the name was typed "Last, First"."""
+    first, last = (first or "").strip(), (last or "").strip()
+    first, last = strip_tag(first, tags), strip_tag(last, tags)   # before "Last, First" is turned around
+    comma = first.endswith(",") or ("," in last and not first)
+    raw = f"{last.replace(',', '')} {first.rstrip(',')}" if first.endswith(",") else f"{first} {last}"
+    raw = _PARENS.sub(" ", raw)
+    parts = [p for p in re.split(r"[^a-z]+", re.sub(r"\d+", " ", raw.lower())) if p]
+    return parts, comma
+
+
+def clean_name(first: str | None, last: str | None, tags: Iterable[str] = ()) -> tuple[str, str]:
+    """A person's name from an account name: "NSF_Maya2 kessler" gives ("Maya", "Kessler")."""
+    parts, _ = tokens(first, last, tags)
+    if not parts:
+        return (first or "").strip(), (last or "").strip()
+    return parts[0].title(), " ".join(p.title() for p in parts[1:])

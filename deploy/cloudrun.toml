@@ -1,13 +1,19 @@
 # Settings baked into the container image. Credentials come from Secret
 # Manager through environment variables set by Cloud Run (see infra/).
+# The [[programs]] list and the database path are deployment specific: add
+# them before building, and mount the database (written by the puller job)
+# at the store path.
 [van]
 database_mode = 1
+
+[store]
+path = "/data/van.sqlite"
 
 [privacy]
 names = "initial"
 
 [writes]
-apply_canvass_response = false
+record_roster_decision = false
 
 [limits]
 requests_per_second = 5.0

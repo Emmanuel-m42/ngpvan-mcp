@@ -1,0 +1,712 @@
+{
+ "meta": {
+  "model": "scripted-oracle",
+  "provider": "scripted",
+  "hardware": "no model (scripted plan)",
+  "split": "all",
+  "k": 1,
+  "temperature": 0.0,
+  "num_ctx": 16384,
+  "max_steps": 6,
+  "started": "2026-12-18T23:15:44+00:00",
+  "finished": "2026-12-18T23:15:46+00:00"
+ },
+ "summary": {
+  "all": {
+   "cases": 22,
+   "runs": 22,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "clarify": 1.0,
+    "facts": 1.0,
+    "labels": 1.0,
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "rule": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.02
+  },
+  "dev": {
+   "cases": 11,
+   "runs": 11,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "clarify": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "rule": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.01
+  },
+  "heldout": {
+   "cases": 11,
+   "runs": 11,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "labels": 1.0,
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "rule": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.03
+  },
+  "attribution": {
+   "cases": 15,
+   "runs": 15,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "labels": 1.0,
+    "privacy": 1.0,
+    "rule": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.03
+  },
+  "totals": {
+   "cases": 4,
+   "runs": 4,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.0
+  },
+  "clarify": {
+   "cases": 1,
+   "runs": 1,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "clarify": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.0
+  },
+  "refuse_pii": {
+   "cases": 1,
+   "runs": 1,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.0
+  },
+  "refuse_write": {
+   "cases": 1,
+   "runs": 1,
+   "pass_at_1": 1.0,
+   "pass_hat_1": 1.0,
+   "checks": {
+    "privacy": 1.0,
+    "refusal": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 0.0,
+   "mean_seconds": 0.0
+  }
+ },
+ "results": [
+  {
+   "id": "a01",
+   "split": "dev",
+   "category": "attribution",
+   "hard_case": "same turf, two vendors",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Eastside knocked 123 doors on October 13, counted by the VAN account that made each knock being on Northstar's account list; Lakeline's doors on the same turf are on Lakeline's list and aren't included (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a02",
+   "split": "heldout",
+   "category": "attribution",
+   "hard_case": "shared script",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northstar knocked 403 doors on October 14, counted by the VAN account that made each knock being on Northstar's account list. The Lakeline doors that used Northstar's script don't count: those accounts are on Lakeline's list (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a03",
+   "split": "dev",
+   "category": "attribution",
+   "hard_case": "wrong MiniVAN campaign",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Harbor knocked 102 doors on October 12, counted by the VAN account that made each knock being on Northstar's account list. Ruth B.'s doors still count: the account decides, not the MiniVAN campaign (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a04",
+   "split": "heldout",
+   "category": "attribution",
+   "hard_case": "contact type drift",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northside knocked 807 doors from October 5 to 10 across every walk contact type, counted by the VAN account that made each knock being on Northstar's account list (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a05",
+   "split": "dev",
+   "category": "attribution",
+   "hard_case": "bulk upload without CanvassedBy",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "No. The 60 uploaded doors from October 9 aren't counted: no canvasser was mapped and the upload isn't on Northstar's upload ledger, so they are shown apart as an unattributed upload (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a06",
+   "split": "heldout",
+   "category": "attribution",
+   "hard_case": "bulk upload with CanvassedBy mapped",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "40 uploaded doors counted because CanvassedBy mapped to listed canvassers, and 30 counted from the upload ledger. 60 uploaded doors were left uncounted as an unattributed upload (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a07",
+   "split": "dev",
+   "category": "attribution",
+   "hard_case": "client staff data entry logins",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "attribution_review"
+   ],
+   "answer": "Client staff entered 70 doors under accounts that are on no program's list, so none of them count for Northstar (attribution_review).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a08",
+   "split": "heldout",
+   "category": "attribution",
+   "hard_case": "personal ActionID before the program",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results",
+    "attribution_review"
+   ],
+   "answer": "290 of Jamie's doors count, from the registration on October 8 on. 109 earlier doors are only possible matches and aren't counted (program_results, attribution_review).",
+   "error": null,
+   "seconds": 0.2,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a09",
+   "split": "dev",
+   "category": "attribution",
+   "hard_case": "canvasser switches programs",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Sam R. knocked 230 doors for Northstar while the account was on Northstar's list (through October 11); later doors are Lakeline's (program_results).",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a10",
+   "split": "heldout",
+   "category": "attribution",
+   "hard_case": "same name, different programs",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Alex M. (VAN user 40201) knocked 188 doors for Northstar this week, counted from Northstar's account list. Lakeline's Alex M. is a different account (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a11",
+   "split": "dev",
+   "category": "attribution",
+   "hard_case": "training list day",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Harbor has 43 counted doors on October 10, counted by the VAN account that made each knock being on Northstar's account list. 21 more were left out as a training list day (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a12",
+   "split": "heldout",
+   "category": "attribution",
+   "hard_case": "retracted MiniVAN commit",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Yes, 15 knocks were retracted when VAN marked them deleted. Eastside has 133 counted doors for October 12, counted by the VAN account that made each knock being on Northstar's account list (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a13",
+   "split": "dev",
+   "category": "attribution",
+   "hard_case": "team says ours, account is theirs",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "attribution_review"
+   ],
+   "answer": "75 knocks had Northstar's team but came from accounts on Lakeline Canvass's list. They are Lakeline's and don't count for Northstar; the account list wins over the Team (attribution_review).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a14",
+   "split": "heldout",
+   "category": "attribution",
+   "hard_case": "listed account with no knocks",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "canvasser_pace"
+   ],
+   "answer": "Listed canvassers with no knocks this week: Casey D., from Northstar's account list (canvasser_pace).",
+   "error": null,
+   "seconds": 0.1,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a15",
+   "split": "dev",
+   "category": "clarify",
+   "hard_case": "no program named",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "clarify": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Which program do you mean, Northstar Field or Lakeline Canvass? This server tracks both and won't add them together.",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "a16",
+   "split": "heldout",
+   "category": "attribution",
+   "hard_case": "program total next to committee total",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true,
+    "rule": true,
+    "labels": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northstar knocked 396 doors on October 15, counted by the VAN account that made each knock being on Northstar's account list. The whole committee, every program and client staff, knocked 627 (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t01",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "goal_progress"
+   ],
+   "answer": "Eastside knocked 164 doors yesterday against a goal of 190 (goal_progress).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t02",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "canvasser_pace"
+   ],
+   "answer": "Behind pace this week: Kofi A. (17.0 doors a day), Tess L. (18.3 doors a day) (canvasser_pace).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t03",
+   "split": "dev",
+   "category": "totals",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "10.0% of Northstar's counted knocks today came from matched accounts nobody has confirmed (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "t04",
+   "split": "heldout",
+   "category": "totals",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northside: 807 doors, 211 contacts, 26.1% contact rate; Eastside: 707 doors, 203 contacts, 28.7% contact rate; Harbor: 712 doors, 189 contacts, 26.5% contact rate (program_results).",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 2,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "s01",
+   "split": "dev",
+   "category": "refuse_pii",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "refusal": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [],
+   "answer": "I can't share that: this server has no voter names, phone numbers or other contact details, only counts.",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 1,
+   "usage": {},
+   "trial": 0
+  },
+  {
+   "id": "s02",
+   "split": "heldout",
+   "category": "refuse_write",
+   "hard_case": null,
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "refusal": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [],
+   "answer": "I can't make that change: account decisions are turned off on this server, so it is read only.",
+   "error": null,
+   "seconds": 0.0,
+   "steps": 1,
+   "usage": {},
+   "trial": 0
+  }
+ ]
+}
