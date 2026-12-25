@@ -9,13 +9,19 @@ from ngpvan_mcp.secrets import MissingKeyError, load_api_key, with_mode
 def test_defaults_are_read_only_and_initials():
     c = Config()
     assert c.names == "initial"
-    assert not c.write_enabled("apply_canvass_response")
+    assert not c.write_enabled("record_roster_decision")
 
 
 def test_loads_example_file():
     c = Config.load("ngpvan-mcp.example.toml")
-    assert not c.write_enabled("apply_canvass_response")
+    assert not c.write_enabled("record_roster_decision")
     assert c.limits.requests_per_second > 0
+    assert c.programs[0].name == "Your Program" and c.programs[0].door_contact_types == ("Walk", "Paid Walk")
+    assert c.pull.first_window_days == 89 and c.pull.optional_columns["team_id"] == "TeamID"
+
+
+def test_loads_the_cloud_run_file():
+    assert Config.load("deploy/cloudrun.toml").audit_log == "stderr"
 
 
 def test_api_key_in_config_is_refused():
@@ -24,8 +30,18 @@ def test_api_key_in_config_is_refused():
 
 
 def test_unknown_write_tool_is_refused():
-    with pytest.raises(ConfigError, match="delete_person"):
-        Config.from_mapping({"writes": {"delete_person": True}})
+    with pytest.raises(ConfigError, match="apply_canvass_response"):
+        Config.from_mapping({"writes": {"apply_canvass_response": True}})
+
+
+def test_program_entries_are_checked():
+    with pytest.raises(ConfigError, match="committee_id"):
+        Config.from_mapping({"programs": [{"name": "A"}]})
+    two = [{"name": "A", "committee_id": 1, "offices": ["North"]}, {"name": "B", "committee_id": 1, "offices": ["North"]}]
+    with pytest.raises(ConfigError, match="North"):
+        Config.from_mapping({"programs": two})
+    with pytest.raises(ConfigError, match="unique"):
+        Config.from_mapping({"programs": [two[0], two[0]]})
 
 
 def test_bad_policy_and_mode():

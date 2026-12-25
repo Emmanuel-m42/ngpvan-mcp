@@ -13,9 +13,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .export import PullSettings
 from .privacy import NamePolicy
+from .programs import Program, ProgramConfigError, load_programs
 
-WRITE_TOOLS = ("apply_canvass_response",)
+WRITE_TOOLS = ("record_roster_decision",)
 
 
 @dataclass(frozen=True)
@@ -23,9 +25,8 @@ class Limits:
     requests_per_second: float = 5.0
     burst: int = 5
     max_retries: int = 4
-    max_items: int = 25
-    max_result_chars: int = 20_000
-    max_people_per_history_call: int = 25
+    max_items: int = 40
+    max_result_chars: int = 24_000
     timeout_seconds: float = 30.0
 
 
@@ -37,7 +38,10 @@ class Config:
     names: NamePolicy = "initial"
     writes: dict[str, bool] = field(default_factory=dict)
     audit_log: str | None = "~/.local/state/ngpvan-mcp/audit.jsonl"
+    store_path: str = "~/.local/state/ngpvan-mcp/van.sqlite"
     limits: Limits = field(default_factory=Limits)
+    programs: tuple[Program, ...] = ()
+    pull: PullSettings = field(default_factory=PullSettings)
 
     def write_enabled(self, tool: str) -> bool:
         return bool(self.writes.get(tool, False))
@@ -58,6 +62,11 @@ class Config:
             raise ConfigError(f"unknown write tool(s) in [writes]: {', '.join(sorted(unknown))}")
         if "api_key" in van or "api_key" in data:
             raise ConfigError("put the API key in VAN_API_KEY or Secret Manager, not in the config file")
+        try:
+            programs = tuple(load_programs(data.get("programs", [])))
+            pull = PullSettings.from_mapping(data)
+        except (ProgramConfigError, TypeError) as exc:
+            raise ConfigError(str(exc)) from None
         limits = Limits(**data.get("limits", {}))
         audit = data.get("audit", {}).get("path", cls.audit_log)
         return cls(
@@ -67,7 +76,10 @@ class Config:
             names=names,
             writes=writes,
             audit_log=audit or None,
+            store_path=data.get("store", {}).get("path", cls.store_path),
             limits=limits,
+            programs=programs,
+            pull=pull,
         )
 
     @classmethod

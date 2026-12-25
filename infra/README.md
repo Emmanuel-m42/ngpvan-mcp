@@ -10,7 +10,7 @@ key and the MCP bearer token in Secret Manager. It has been checked with `terraf
 - Two empty secrets: `ngpvan-mcp-van-api-key` and `ngpvan-mcp-http-token`. Add their values
   with `gcloud secrets versions add` so they never pass through Terraform state.
 - The Cloud Run service, at most one instance (VAN rate limits are per key, so one instance keeps
-  the client-side limiter honest), scaling to zero when idle.
+  the client side limiter honest), scaling to zero when idle.
 - `roles/run.invoker` for the identities you list in `invoker_members`. The variable refuses
   `allUsers`.
 
@@ -38,6 +38,11 @@ terraform init
 terraform plan -var project_id=PROJECT -var van_app_name=yourAppName \
   -var image=us-central1-docker.pkg.dev/PROJECT/ngpvan-mcp/server:0.1.0
 ```
+
+Since version 0.2 the server answers from the database the puller writes, so a deployment also needs
+the puller (`ngpvan-mcp-pull`) on a schedule, such as a Cloud Run job with Cloud Scheduler, and the
+database on storage both can reach, mounted at the `[store] path` in `deploy/cloudrun.toml`. That part
+isn't in `main.tf` yet.
 
 Cost at low use is close to nothing: Cloud Run scales to zero, and Secret Manager charges cents per
 secret version per month.

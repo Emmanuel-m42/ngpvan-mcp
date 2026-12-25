@@ -1,0 +1,714 @@
+"""The Chat tab: an organizer asks, a model answers through the real MCP tools, and the page shows its calls.
+
+The model is DeepSeek V4.1 Flash on DeepSeek's hosted API, set up as in the
+evals (`OpenAIChat`, thinking on), with the key read from DEEPSEEK_API_KEY on
+the server and never sent to the page. Without a key the page falls back to
+a scripted model that answers the starter questions through the same tools,
+so it still works.
+
+The model only ever dry runs a roster decision. The page shows what would
+change with a Confirm button; the person's tap applies it through the same
+tool with the dry run's token. A model call that tries to apply a decision
+itself gets an error back telling it to ask for the tap.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Any
+from urllib.parse import quote
+
+import anyio
+from mcp import Client
+
+from .audit import AuditLog
+from .config import Config
+from .evals.agent import CHAT_SYSTEM, OpenAIChat, mcp_tools
+from .flow import page_link, stray_row, warning_card
+from .names import plural
+from .privacy import display_name
+from .programs import Program
+from .roster import account_name
+from .server import CHAT_INSTRUCTIONS, build_server
+from .store import Store
+from .strays import tidy
+
+TODAY = "2026-10-16"   # the demo's today: the last day in the fake data
+MODEL = "deepseek-flash"
+MODEL_LABEL = "DeepSeek V4.1 Flash"
+WRITE_TOOL = "record_roster_decision"
+STARTERS = ("How did Eastside do yesterday?", "Who's behind pace this week?",
+            "Is anyone walking with us who isn't on the roster?",
+            "Where do new canvassers get an account?", "Merge Tess2 into Tess")
+ACCOUNT_WORDS = ("On their office's account page. The organizer types their name, and the account goes on your roster with "
+                 "that office. From then on, their doors in your target precincts count, for the office that has the precinct.")
+EXTRA = """The organizer you're talking with works for {program}; use that program unless they name another.
+Roster decisions: call record_roster_decision with dry_run=true and reviewer "{reviewer}". You can't apply a
+decision yourself: the page shows the organizer what would change with a Confirm button, and their tap applies
+it. After the dry run, say in a sentence what will change and ask them to tap Confirm (call it a preview, not a
+dry run). To find an account by
+name, use find_accounts (and account_card for detail); never guess a VAN user ID.
+The roster starts with the record of accounts organizers made on their office's account page; its doors in the
+program's target precincts count from the day it was made, for the office that has the precinct. Nobody picks it. You can't make an account and never say you did or
+will. If they ask where or how canvassers get one, call no tool and say: "{words}" If they ask you to make one, call no
+tool and say: "I can't make it here. Accounts are made {made}" Then one line of nothing but links, one an office, or only the
+office they named: [Office](its address) [Office](its address).
+{pages}
+The page prints counted_because under your answer, with the link, so don't write anything about where or how their accounts were made or whose precincts the doors are in.
+Don't guess whose an
+account is or whether two accounts are one person; give the facts, and say an account not on the roster
+doesn't count until the organizer adds it.
+An account not on that record that walks with our people is worth asking about; nobody else in the committee is. A
+result's roster_review.ask_about has them for the dates and office asked, and the page shows each under your answer
+as a card with the evidence and Yes, ours and Not ours; accounts_to_review has everyone.
+Never add or reject an account yourself unless they ask for that account.
+"Add NAME to OFFICE": call find_accounts with the name as they typed it.
+- One match not on the roster: dry run record_roster_decision with action=ours, its van_user_id and the office. Then
+  say in one sentence who would go where and what the preview says of its doors, how many would count, for which office, and any that wouldn't
+  ("would": nothing has happened yet), and
+  ask them to tap Confirm. If it comes back with a warning (another program's roster), say the warning in the answer.
+- Several matches: call nothing more. Ask which one, a short line each: name, VAN user ID, doors, last day, and where it stands.
+- Already on the roster: say which office they're on. There is nothing to add.
+- No match: "Nobody named NAME turned up. You can search for part of the name below." The page puts the search there.
+  Nothing more.
+If they didn't name an office, ask which one before the dry run.
+If the roster isn't set up, say so first and offer the standard setup in one line; once they say yes, dry run
+record_roster_decision with action=rule and its prefix.
+The page prints each of precincts.warnings under your answer, with what to do. There is nothing to decide or record
+about them: doors out of target precinct count once their precinct is on an office's list, in the settings file. The Precincts page shows the list.
+They read this on a phone. When a result has answer_lines, your answer is those lines, word for word, one to a line (say_first
+goes above them if there is one). Stop there unless they asked for more than the lines say. Asked about one person, one
+list or the doors out of target precinct, answer only that and leave the lines out. Never write a question a
+card asks, and never retell its case.
+With no answer_lines: two or three short lines, the number they asked for first, or the state when
+there is no number. Days like Oct 15, never 2026-10-15. Add one short line on what isn't counted only when it changes the picture (a say_first line
+does). If roster_review.ask_about is empty, don't bring up accounts not reviewed. No committee totals unless asked. Use commas
+or colons, not dashes, between parts of a line. Refer to canvassers by name, never as he or she."""
+
+
+def _e(v: Any) -> str:
+    return html.escape("" if v is None else str(v))
+
+
+@dataclass
+class Item:
+    kind: str                       # user, answer, note, confirm, review, warnings
+    text: str = ""
+    calls: list[dict[str, Any]] = field(default_factory=list)
+    seconds: float | None = None
+    pending: dict[str, Any] | None = None
+    done: str | None = None         # for a confirm card: confirmed, cancelled
+    data: dict[str, Any] | None = None  # who or what a card asks about, or why an answer's doors count, from the tools
+    turn: str | None = None         # for a question: the id its browser gave it
+    again: str | None = None        # for a note about a failed turn: the question to send again
+
+
+@dataclass
+class Turn:
+    """One thing the page asked for (a question, a tap), by the id its browser gave it. It runs once; its outcome
+    stays here, so a browser that lost the reply can still pick it up."""
+    id: str
+    kind: str                       # ask, review, confirm
+    text: str = ""
+    done: bool = False
+    start: int = 0                  # where its items begin in the session
+    items: list[Item] = field(default_factory=list)
+    card: int | None = None         # for a confirm: the card it decided
+
+
+@dataclass
+class Session:
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    items: list[Item] = field(default_factory=list)
+    turns: dict[str, Turn] = field(default_factory=dict)
+    later: list[str] = field(default_factory=list)      # notes that came mid turn, for the model's next one
+    book: threading.Lock = field(default_factory=threading.Lock)       # held to look up or add a turn
+    working: threading.Lock = field(default_factory=threading.Lock)    # held while a turn runs, one at a time
+
+
+class Chat:
+    def __init__(self, store: Store, programs: list[Program], reviewer: str) -> None:
+        self.programs = programs
+        self.reviewer = reviewer
+        config = Config(audit_log=None, writes={WRITE_TOOL: True}, names="initial")
+        self.mcp = build_server(config, store, programs, AuditLog(None))
+        self.store = store
+        self.sessions: dict[str, Session] = {}
+        self.fallback = not os.environ.get("DEEPSEEK_API_KEY")
+        self.model: Any = None
+        if self.fallback:
+            self.model = ScriptedChat(store)
+            self.label = "a scripted stand in (no model key on this server)"
+        else:
+            self.label = MODEL_LABEL
+
+    def new_model(self) -> Any:
+        """The model for one turn. Each turn runs in its own event loop, so the hosted model's HTTP client is
+        made fresh per turn rather than shared across loops."""
+        if self.model is not None:
+            return self.model
+        return OpenAIChat(MODEL, "https://api.deepseek.com", "DEEPSEEK_API_KEY", 0.0, "high", "enabled",
+                          timeout=240.0)
+
+    def pages(self, p: Program) -> str:
+        """Each office's account page, for the model to hand on."""
+        if not p.account_pages:
+            return "No account page is set up for this program, so there is no link to give."
+        return "Account pages:\n" + "\n".join(f"{o}: {u}" for o, u in p.account_pages.items())
+
+    def session(self, sid: str | None) -> tuple[str, Session]:
+        if not sid or sid not in self.sessions:
+            sid = secrets.token_hex(12)
+            self.sessions[sid] = Session()
+        return sid, self.sessions[sid]
+
+    def clear(self, sid: str) -> None:
+        self.sessions.pop(sid, None)
+
+    def roster_changed(self, program: str, words: str) -> None:
+        """A decision saved on the page (the Roster tab, Start over, an undo) makes earlier tool results stale;
+        every open chat is told, so its next answer asks the tools again instead of repeating an old number."""
+        note = (f"(The page changed {program}'s roster: {words} Earlier tool results are out of date; call the "
+                "tools again before answering.)")
+        for s in self.sessions.values():
+            if s.messages:
+                if s.working.acquire(blocking=False):
+                    s.messages.append({"role": "user", "content": note})
+                    s.working.release()
+                else:                    # a turn is running, maybe between a tool call and its result
+                    s.later.append(note)
+
+    # -- once per id -------------------------------------------------------------
+
+    def once(self, s: Session, tid: str, kind: str, work: Callable[[], list[Item]], text: str = "",
+             card: int | None = None) -> Turn:
+        """Run `work` for this id, or return the turn that already has it, running or done. Work runs to its end
+        whether or not the browser is still there."""
+        with s.book:
+            if tid in s.turns:
+                return s.turns[tid]
+            t = s.turns[tid] = Turn(tid, kind, text, card=card)
+        with s.working:
+            try:
+                t.items = work()
+            except Exception as exc:
+                t.items = [Item("note", f"That didn't finish ({type(exc).__name__}). Check the decision log before "
+                                        "you try again.")]
+                s.items.extend(t.items)
+            t.start = len(s.items) - len(t.items)
+            t.done = True
+        return t
+
+    def outcome(self, n: int, s: Session, t: Turn | None, csrf: str) -> dict[str, Any]:
+        """A turn as the page takes it: unknown (it never got here), running, or done with what to show."""
+        if t is None or not t.done:
+            return {"state": "running" if t else "unknown"}
+        skip = 1 if t.kind == "ask" else 0      # the page already shows the question
+        out = {"state": "done", "html": self.render(n, t.items[skip:], t.start + skip, csrf)}
+        if t.card is not None and t.card < len(s.items):
+            out["card"] = self.render_item(n, s.items[t.card], t.card, csrf)
+        return out
+
+    def log(self, n: int, s: Session, csrf: str) -> tuple[str, bool]:
+        """The messages so far, and whether a question is still being answered. A page opened mid answer shows
+        that question with the dots, which carry its id so the page can pick the answer up."""
+        running = next((t for t in list(s.turns.values()) if t.kind == "ask" and not t.done), None)
+        if running is None:
+            return self.render(n, s.items, csrf=csrf), False
+        items = list(s.items)
+        at = next((i for i, it in enumerate(items) if it.turn == running.id), None)
+        items = items + [Item("user", running.text)] if at is None else items[:at + 1]
+        return (self.render(n, items, csrf=csrf) + f'<div class="msg bot typing" data-turn="{_e(running.id)}">'
+                "<span></span><span></span><span></span></div>", True)
+
+    # -- one turn ----------------------------------------------------------------
+
+    def ask(self, sid: str, program: Program, text: str, tid: str | None = None) -> list[Item]:
+        _, s = self.session(sid)
+        text = text.strip()[:600]
+        if not text:
+            return []
+        before, said = len(s.items), len(s.messages)
+        s.items.append(Item("user", text, turn=tid))
+        try:
+            anyio.run(self._turn, s, program, text)
+        except Exception as exc:  # the page says what went wrong; the key is never in it
+            while isinstance(exc, BaseExceptionGroup) and len(exc.exceptions) == 1:
+                exc = exc.exceptions[0]
+            del s.messages[said:]  # the model never sees a half finished turn
+            del s.items[before + 1:]
+            s.items.append(Item("note", f"The model didn't answer ({type(exc).__name__}: {str(exc)[:200]}). "
+                                        "Try again.", again=text))
+        return s.items[before:]
+
+    async def _turn(self, s: Session, program: Program, text: str) -> None:
+        if not s.messages:
+            prompt = CHAT_SYSTEM.format(today=TODAY, instructions=CHAT_INSTRUCTIONS) + "\n\n" + EXTRA.format(
+                program=program.name, reviewer=self.reviewer, pages=self.pages(program), words=ACCOUNT_WORDS,
+                made=ACCOUNT_WORDS[0].lower() + ACCOUNT_WORDS[1:])
+            s.messages.append({"role": "system", "content": prompt})
+        while s.later:
+            s.messages.append({"role": "user", "content": s.later.pop(0)})
+        s.messages.append({"role": "user", "content": text})
+        calls: list[dict[str, Any]] = []
+        started = time.monotonic()
+        model = self.new_model()
+        http = getattr(model, "http", None)
+        try:
+            await self._loop(s, program, model, calls, started)
+        finally:
+            if http is not None and model is not self.model:
+                await http.aclose()
+
+    async def _loop(self, s: Session, program: Program, model: Any, calls: list[dict[str, Any]], started: float) -> None:
+        pending = None
+        lost: str | None = None
+        review: dict[str, Any] | None = None
+        warned: dict[str, dict[str, Any]] = {}
+        because: list[dict[str, Any]] = []
+        async with Client(self.mcp) as client:
+            tools = await mcp_tools(client)
+            for _ in range(8):
+                reply = await model.chat(s.messages, tools)
+                if not reply["tool_calls"]:
+                    final = {"role": "assistant", "content": reply["content"]}
+                    if reply.get("reasoning_content") is not None:
+                        final["reasoning_content"] = reply["reasoning_content"]
+                    s.messages.append(final)
+                    item = Item("answer", reply["content"], calls, time.monotonic() - started,
+                                data={"because": because} if because else None)
+                    s.items.append(item)
+                    if warned:
+                        s.items.append(Item("warnings", data={"warnings": list(warned.values())}))
+                    if review and review.get("accounts") and not (pending and pending["args"].get("action") == "ours"):
+                        s.items.append(Item("review", data=review))
+                    if pending:
+                        s.items.append(Item("confirm", pending=pending))
+                    elif lost:
+                        s.items.append(Item("find", lost))
+                    return
+                assistant = {"role": "assistant", "content": reply["content"], "tool_calls": reply["tool_calls"]}
+                if reply.get("reasoning_content") is not None:
+                    assistant["reasoning_content"] = reply["reasoning_content"]
+                s.messages.append(assistant)
+                for call in reply["tool_calls"]:
+                    args = dict(call["arguments"] or {})
+                    if call["name"] != "data_status" and not args.get("program") and not args.get("office"):
+                        args["program"] = program.name          # the page is one program's, so nobody is asked which
+                    if call["name"] == WRITE_TOOL and args.get("dry_run") is False:
+                        out = json.dumps({"error": "Only the organizer applies a decision, with the Confirm button "
+                                                   "under your answer. Tell them what will change and ask them to "
+                                                   "tap Confirm."})
+                        err = True
+                    else:
+                        if call["name"] == WRITE_TOOL:
+                            args |= {"dry_run": True, "reviewer": self.reviewer}
+                        result = await client.call_tool(call["name"], args)
+                        out = result.content[0].text if result.content else ""
+                        err = bool(result.is_error)
+                        if call["name"] == "accounts_to_review" and not err:
+                            review = _json(out)
+                        elif call["name"] == "find_accounts" and not err:
+                            got = _json(out)
+                            lost = got["looked_for"].strip() if got.get("not_found") else None
+                            if got.get("ask_about") and review is None:
+                                review = {"accounts": got["ask_about"], "waiting": len(got["ask_about"])}
+                        elif call["name"] in ("program_results", "goal_progress") and not err:
+                            got = _json(out)
+                            if got.get("counted_because"):
+                                because.append(got["counted_because"])
+                            ask = (got.get("roster_review") or {}).get("ask_about")
+                            if ask and review is None:       # the page asks, whether or not the model calls for the list
+                                review = {"accounts": ask, "office": got.get("office"), "waiting": len(ask)}
+                            for x in (got.get("precincts") or {}).get("warnings") or []:
+                                warned[x["what"]] = x
+                        if call["name"] == WRITE_TOOL and not err:
+                            data = _json(out)
+                            if data.get("confirm_token"):
+                                pending = {"args": args, "token": data["confirm_token"],
+                                           "would_change": data.get("would_change") or [],
+                                           "warnings": data.get("warnings") or []}
+                    calls.append({"name": call["name"], "arguments": args, "is_error": err, "result": out})
+                    s.messages.append({"role": "tool", "id": call["id"], "name": call["name"], "content": out})
+        s.items.append(Item("note", "The model ran out of steps without an answer.", calls))
+
+    # -- the person's tap ----------------------------------------------------------
+
+    def review(self, sid: str, program: Program, uid: int, action: str, office: str | None) -> list[Item]:
+        """A tap on a card (Yes, ours; Not ours): the same dry run the model's write gets, shown as a preview card. Nothing is saved until Confirm."""
+        _, s = self.session(sid)
+        if action not in ("ours", "not_ours"):
+            return [Item("note", "That isn't a review action.")]
+        args: dict[str, Any] = {"program": program.name, "action": action, "van_user_ids": [uid],
+                                "reason": "reviewed in the chat", "reviewer": self.reviewer, "dry_run": True}
+        if action == "ours" and office:
+            args["office"] = office
+
+        async def preview() -> tuple[str, bool]:
+            async with Client(self.mcp) as client:
+                res = await client.call_tool(WRITE_TOOL, args)
+                return (res.content[0].text if res.content else ""), bool(res.is_error)
+
+        out, err = anyio.run(preview)
+        data = _json(out)
+        if err or not data.get("confirm_token"):
+            item = Item("note", f"Can't do that: {data.get('error') or out}"[:300])
+        else:
+            item = Item("confirm", pending={"args": args, "token": data["confirm_token"],
+                                            "would_change": data.get("would_change") or [],
+                                            "warnings": data.get("warnings") or []})
+        s.items.append(item)
+        return [item]
+
+    def confirm(self, sid: str, index: int, yes: bool) -> list[Item]:
+        _, s = self.session(sid)
+        if not (0 <= index < len(s.items)) or s.items[index].kind != "confirm" or s.items[index].done:
+            return [Item("note", "That change was already decided or isn't there any more.")]
+        card = s.items[index]
+        if not yes:
+            card.done = "cancelled"
+            s.messages.append({"role": "user", "content": "(I tapped Cancel; nothing was changed.)"})
+            return [Item("note", "Cancelled. Nothing changed.")]
+        p = card.pending or {}
+
+        async def apply() -> dict[str, Any]:
+            async with Client(self.mcp) as client:
+                res = await client.call_tool(WRITE_TOOL, p["args"] | {"dry_run": False, "confirm_token": p["token"]})
+                return _json(res.content[0].text if res.content else "") | {"_error": bool(res.is_error)}
+
+        data = anyio.run(apply)
+        if data.get("_error") or not data.get("applied"):
+            card.done = "failed"
+            msg = data.get("error") or data.get("message") or "the roster changed since the preview; ask again"
+            return [Item("note", f"Not saved: {msg}")]
+        card.done = "confirmed"
+        words = " ".join(data.get("changed") or [])
+        s.messages.append({"role": "user", "content": f"(I tapped Confirm. Decision {data['decision_id']} saved: "
+                                                      f"{words})"})
+        return [Item("note", f"Saved as decision {data['decision_id']}. {words} It shows in the Roster tab now; "
+                             "undo it from the decision log.")]
+
+    # -- rendering ---------------------------------------------------------------
+
+    def render(self, n: int, items: list[Item], start: int = 0, csrf: str = "") -> str:
+        return "".join(self.render_item(n, i, start + k, csrf) for k, i in enumerate(items))
+
+    def render_item(self, n: int, it: Item, index: int, csrf: str) -> str:
+        if it.kind == "user":
+            return f'<div class="msg me">{_e(it.text)}</div>'
+        if it.kind == "note":
+            again = f'<button type=button class=btn2 data-q="{_e(it.again)}">Try again</button>' if it.again else ""
+            return f'<div class="msg bot note">{_md(it.text, n=n)}{again}</div>'
+        if it.kind == "find":       # nobody by that name: the search, started with the first name they typed
+            word = it.text.split()[0]
+            return (f'<div class="msg bot note"><p><b>Can\'t find someone?</b> The search looks at every account in the committee, '
+                    f'by any part of a name.</p><a class=btn2 data-tab=roster href="/p/{n}/roster?q={_e(quote(word))}#find">'
+                    f"Search for \u201c{_e(word)}\u201d</a></div>")
+        if it.kind == "review":
+            return self.render_review(n, it.data or {}, csrf)
+        if it.kind == "warnings":
+            def full(w: dict[str, Any]) -> dict[str, Any]:       # the page shows full names, as the review card does
+                return w | {"people": [x | {"person": self._full(x["van_user_id"]) or x["person"]} for x in w["people"]]}
+
+            cards = "".join(warning_card(full(w), f"/p/{n}/roster?part=precincts") for w in (it.data or {}).get("warnings") or [])
+            return f'<div class="msg bot review"><p class=tag>Out of target precinct</p>{cards}</div>'
+        if it.kind == "confirm":
+            p = it.pending or {}
+            items = "".join(f"<li>{_e(w)}</li>" for w in p.get("would_change", []))
+            warn = "".join(f"<p class=warn>{_e(w)}</p>" for w in p.get("warnings", []))
+            if it.done:
+                state = {"confirmed": "Confirmed", "cancelled": "Cancelled", "failed": "Not saved"}[it.done]
+                return f'<div class="msg bot confirm done"><p class=tag>{state}</p><ul>{items}</ul></div>'
+            return (f'<div class="msg bot confirm"><p class=tag>Preview: nothing is saved yet</p><ul>{items}</ul>{warn}'
+                    f'<p><small>Not VAN.</small></p>'
+                    f'<form method=post action="/p/{n}/chat/confirm"><input type=hidden name=csrf value="{_e(csrf)}">'
+                    f'<input type=hidden name=i value={index}>'
+                    f'<button class=btn name=yes value=1 data-confirm="{index}" data-yes=1>Confirm</button> '
+                    f'<button class=btn2 name=yes value=0 data-confirm="{index}" data-yes=0>Cancel</button></form></div>')
+        calls = ""
+        if it.calls:
+            rows = []
+            for c in it.calls:
+                args = ", ".join(f"{k}={json.dumps(v)}" for k, v in c["arguments"].items()
+                                 if k not in ("confirm_token",) and v not in (None, ""))
+                seen = _pretty(c["result"])
+                rows.append(f'<div class=call><code class=tool>{_e(c["name"])}</code><code class=args>({_e(args)})'
+                            f'</code>{" <b class=err>error</b>" if c["is_error"] else ""}'
+                            f"<details><summary>What the model saw</summary><pre>{_e(seen)}</pre></details></div>")
+            calls = (f"<details class=calls><summary>Tools it called ({len(it.calls)})</summary>{''.join(rows)}"
+                     "</details>")
+        took = f'<small class=took>{it.seconds:.0f} s</small>' if it.seconds else ""
+        return f'<div class="msg bot">{_md(it.text, [c["name"] for c in it.calls], n, self.programs[n].account_pages.values())}{self.render_because(n, it)}{calls}{took}</div>'
+
+    def _full(self, uid: int) -> str | None:
+        """A roster person's full name, for the page; the model gets the privacy policy's."""
+        who = self.store.one("SELECT p.first_name AS f, p.last_name AS l FROM roster r JOIN people p ON p.person_id = "
+                             "r.person_id WHERE r.van_user_id = ?", uid)
+        return f"{who['f'] or ''} {who['l'] or ''}".strip() if who else None
+
+    def render_because(self, n: int, it: Item) -> str:
+        """The line under an answer with numbers: whose accounts were made on an office's page, linked, and who was
+        added another way. From the tools' own results, never the model's words."""
+        blocks = (it.data or {}).get("because") or []
+        offices = [o for o in self.programs[n].offices if any(o in b["made_on_account_pages"] for b in blocks)]
+        rest = {x["van_user_id"]: x for b in blocks for x in b["added_another_way"]}
+        if not offices and not rest:
+            return ""
+        pages = self.programs[n].account_pages
+        link = lambda o, w: page_link(pages[o], w) if o in pages else _e(w)  # noqa: E731
+        by_how: dict[str, list[str]] = {}
+        for u, x in rest.items():
+            by_how.setdefault(x["how"], []).append(self._full(u) or x["person"])
+        others = _and([f"{_e(_and(sorted(set(w))) if len(set(w)) <= 3 else f'{len(set(w))} people')} ({_e(how)})"
+                       for how, w in by_how.items()])
+        if not offices:
+            return f"<p class=because>Counted because they were put on the roster: {others}{self._doors_in(blocks)}</p>"
+        made = (link(offices[0], f"{offices[0]}'s account page") if len(offices) == 1 else
+                "the account pages for " + _and([link(o, o) for o in offices]))
+        return (f"<p class=because>Counted because their accounts were made on {made}"
+                + (f", except {others}" if others else "") + f"{self._doors_in(blocks)}</p>")
+
+    @staticmethod
+    def _doors_in(blocks: list[dict[str, Any]]) -> str:
+        """The second half of why doors count: whose precincts they're in, and how many VAN has no precinct for."""
+        whose = list(dict.fromkeys(b["doors_in_precincts_of"] for b in blocks if b.get("doors_in_precincts_of")))
+        if not whose:
+            return ""
+        no = sum(b["no_precinct_so_left_with_the_accounts_office"] for b in blocks)
+        where = "your offices' precincts" if "the program's offices" in whose else _and([f"{o}'s" for o in whose]) + " precincts"
+        return _e(f", and the doors are in {where}" + (
+            f", except {no} with no precinct in VAN, {'which counts' if no == 1 else 'which count'} for the account's office"
+            if no else ""))
+
+    def render_review(self, n: int, data: dict[str, Any], csrf: str) -> str:
+        """The people to ask about: what was seen, then Yes, ours or Not ours. A tap only previews."""
+        rows = []
+        for a in data.get("accounts") or []:
+            u = int(a["van_user_id"])
+
+            def tap(act: str, label: str, cls: str) -> str:
+                office = (f'<input type=hidden name=office value="{_e(a["probable_office"])}">'
+                          if act == "ours" and a.get("probable_office") else "")
+                return (f'<form method=post action="/p/{n}/chat/review" class=rv><input type=hidden name=csrf '
+                        f'value="{_e(csrf)}"><input type=hidden name=uid value={u}><input type=hidden name=act '
+                        f'value={act}>{office}<button class={cls}>{label}</button></form>')
+
+            # the page shows full names to the person picking, like the Roster tab; the model's policy is separate
+            name = display_name(*account_name(self.store, u), "full") or a.get("name") or f"VAN user {u}"
+            rows.append(stray_row(a, tidy(name), tap("ours", "Yes, ours", "btn") + tap("not_ours", "Not ours", "btn2")))
+        waiting = int(data.get("waiting") or 0)
+        more = (f'<a class=rvall data-tab=roster href="/p/{n}/roster?part=review">'
+                f'{"Everyone to review" if data.get("office") else f"Review all {waiting}"}</a>'
+                if data.get("office") or waiting > len(rows) else "")
+        return (f'<div class="msg bot review"><p class=tag>Walking with your people, not on your account record</p>'
+                f'{"".join(rows)}<p><small>A tap shows a preview; nothing is saved until you Confirm.</small> '
+                f'{more}</p></div>')
+
+
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + f" and {items[-1]}" if items else ""
+
+
+def _json(text: str) -> dict[str, Any]:
+    try:
+        v = json.loads(text)
+        return v if isinstance(v, dict) else {"value": v}
+    except (json.JSONDecodeError, TypeError):
+        return {"error": text}
+
+
+def _pretty(text: str, limit: int = 4000) -> str:
+    try:
+        out = json.dumps(json.loads(text), indent=1)
+    except (json.JSONDecodeError, TypeError):
+        out = text
+    return out if len(out) <= limit else out[:limit] + "\n... (cut here on the page; the model saw all of it)"
+
+
+def _uncite(text: str, tools: list[str]) -> str:
+    """Drop a citation like "(program_results)" the model added anyway: the box under the answer lists the tools."""
+    for nm in tools:
+        text = re.sub(rf'\s*["\u201c]?\(`?{re.escape(nm)}`?(?:,\s*`?\w+`?)*\)["\u201d]?', "", text)
+    return text
+
+
+def _short_day(day: str) -> str:
+    try:
+        d = date.fromisoformat(day[:10])
+    except ValueError:
+        return day
+    return f"{d.strftime('%b')} {d.day}"
+
+
+def _md(text: str, tools: list[str] | None = None, n: int | None = None, pages: Iterable[str] = ()) -> str:
+    """Light markdown as safe HTML: paragraphs, bullet and numbered lists, **bold**, `code`, tool names, and a
+    mention of the Roster or Results tab as a link that switches to it. The offices' account pages, from the settings,
+    are the only addresses that become links: a model's own never do."""
+    names = sorted(set(tools or []), key=len, reverse=True)
+    text = _uncite(text or "", names)
+
+    def tab(m: re.Match[str]) -> str:
+        to = f"/p/{n}/roster" if m.group(1) == "Roster" else f"/p/{n}/results"
+        return f'<a data-tab={m.group(1).lower()} href="{to}">{m.group(0)}</a>'
+
+    known = "|".join(re.escape(_e(u)) for u in sorted(set(pages), key=len, reverse=True))
+
+    def out_link(m: re.Match[str]) -> str:
+        url = m.group(2) or m.group(3) or m.group(4)
+        return page_link(html.unescape(url), html.unescape(m.group(1) or url).rstrip("\u2197\ufe0e "))
+
+    def inline(s: str) -> str:
+        s = _e(s)
+        if known:
+            s = re.sub(rf"\[([^\]\[]+)\]\(({known})\)|&lt;({known})&gt;|(?<![\"\w/])({known})(?![\w/-])", out_link, s)
+        if n is not None:
+            s = re.sub(r"\b(Roster|Results) tab\b", tab, s)
+        s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
+        s = re.sub(r"`([^`]+)`", r"<code class=tool>\1</code>", s)
+        for nm in names:
+            s = re.sub(rf"(?<![\w>]){re.escape(nm)}(?![\w<])", f"<code class=tool>{nm}</code>", s)
+        return s
+
+    out, lst = [], None
+    for line in (text or "").splitlines():
+        t = line.strip()
+        m = re.match(r"^(?:[-*+]|\d+[.)])\s+(.*)", t)
+        if m:
+            tag = "ol" if t[0].isdigit() else "ul"
+            if lst != tag:
+                if lst:
+                    out.append(f"</{lst}>")
+                out.append(f"<{tag}>")
+                lst = tag
+            out.append(f"<li>{inline(m.group(1))}</li>")
+            continue
+        if lst:
+            out.append(f"</{lst}>")
+            lst = None
+        if not t:
+            continue
+        h = re.match(r"^#{1,6}\s+(.*)", t)
+        out.append(f"<p><b>{inline(h.group(1))}</b></p>" if h else f"<p>{inline(t)}</p>")
+    if lst:
+        out.append(f"</{lst}>")
+    return "".join(out) or "<p class=muted>(no answer)</p>"
+
+
+# -- the stand in when there's no model key -------------------------------------
+
+
+class ScriptedChat:
+    """Answers the starter questions and simple add and merge requests through the same tools, by keywords.
+    Only used when the server has no model key."""
+
+    name = "scripted"
+    ADD = re.compile(r"\badd (.+?)(?: to (?:(?:the|our|my) roster|(\w+)))?[.!?]?$", re.IGNORECASE)
+
+    def __init__(self, store: Store) -> None:
+        self.store = store
+
+    def _uid(self, word: str) -> int | None:
+        word = word.lower().strip()
+        for r in self.store.rows("SELECT van_user_id, first_name, last_name FROM van_users ORDER BY van_user_id"):
+            first = re.sub(r"^[A-Za-z0-9]{2,10}_", "", r["first_name"] or "").lower()
+            if first == word:
+                return r["van_user_id"]
+        return None
+
+    def _plan(self, q: str, program: str, messages: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
+        t = q.lower()
+        today = date.fromisoformat(TODAY)
+        if re.match(r"^(yes|yeah|yep|sure|ok|okay|please|do it|pick (them|those))\b", t.strip()):
+            states = [_json(m["content"]).get("roster_not_set_up") for m in reversed(messages) if m["role"] == "tool"]
+            offer = next((x["standard_setup"] for x in states if isinstance(x, dict)), None)
+            if offer:
+                return [(WRITE_TOOL, {"program": program, "action": "rule", "prefix": offer["prefix"],
+                                      "reason": "the program prefix", "dry_run": True})]
+        if "yesterday" in t or "how did" in t:
+            office = next((o for o in ("Northside", "Eastside", "Harbor") if o.lower() in t), None)
+            return [("program_results", {"start_date": (today - timedelta(days=1)).isoformat(), "program": program,
+                                         "office": office})]
+        if "pace" in t:
+            return [("canvasser_pace", {"start_date": (today - timedelta(days=4)).isoformat(), "end_date": TODAY,
+                                        "program": program})]
+        if "isn't on our roster" in t or "not on our roster" in t or "new account" in t:
+            return [("find_accounts", {"program": program, "not_on_roster": True, "limit": 8})]
+        if "walking with us" in t:
+            return [("accounts_to_review", {"program": program})]
+        m = re.search(r"merge (\w+) into (\w+)", t)
+        if m:
+            a, b = self._uid(m.group(1)), self._uid(m.group(2))
+            if a and b:
+                return [(WRITE_TOOL, {"program": program, "action": "merge", "van_user_ids": [a],
+                                      "into_van_user_id": b, "reason": q, "dry_run": True})]
+        if m := self.ADD.search(q):
+            return [("find_accounts", {"program": program, "name": m.group(1)})]
+        return []
+
+    async def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
+        last_user = max(i for i, m in enumerate(messages) if m["role"] == "user")
+        q = messages[last_user]["content"]
+        program = re.search(r"works for (.+?);", messages[0]["content"]).group(1)
+        results = [m for m in messages[last_user + 1:] if m["role"] == "tool"]
+        if not results and re.search(r"\b(make|create|set up|get)\b.*\baccounts?\b", q, re.IGNORECASE):
+            pages = dict(re.findall(r"^(.+): (https?://\S+)$", messages[0]["content"], re.MULTILINE))
+            asked = {o: u for o, u in pages.items() if o.lower() in q.lower()} or pages
+            words = ACCOUNT_WORDS if re.search(r"\b(where|how)\b", q, re.IGNORECASE) else \
+                "I can't make it here. Accounts are made " + ACCOUNT_WORDS[0].lower() + ACCOUNT_WORDS[1:]
+            text = words + "\n\n" + " ".join(f"[{o}]({u})" for o, u in asked.items())
+            return {"content": text, "tool_calls": []}
+        if not results:
+            plan = self._plan(q, program, messages)
+            if plan:
+                return {"content": "", "tool_calls": [{"id": f"s{i}", "name": n, "arguments": a}
+                                                      for i, (n, a) in enumerate(plan)]}
+            return {"content": "Without a model key, this demo answers the suggested questions and \"add NAME\" or "
+                               "\"merge NAME into NAME\" only.", "tool_calls": []}
+        adding = self.ADD.search(q)
+        if adding and len(results) == 1 and results[0]["name"] == "find_accounts":
+            got = _json(results[0]["content"])
+            new = [x for x in got.get("accounts") or [] if not x["counts"]]
+            if len(got.get("accounts") or []) == 1 and new:
+                return {"content": "", "tool_calls": [{"id": "add", "name": WRITE_TOOL, "arguments": {
+                    "program": program, "action": "ours", "van_user_ids": [new[0]["van_user_id"]],
+                    "office": (adding.group(2) or "").title() or None, "reason": q, "dry_run": True}}]}
+            if got.get("not_found"):
+                return {"content": f"Nobody called {adding.group(1)} turned up. You can look below.", "tool_calls": []}
+            if len(got["accounts"]) == 1:
+                x = got["accounts"][0]
+                return {"content": f"{x['name']} is already on your roster, in {x['office']}.", "tool_calls": []}
+            return {"content": "Which one?\n" + "\n".join(
+                f"- {x['name']} (VAN user {x['van_user_id']}), {plural(x['doors'], 'door')}, {x['standing']}"
+                for x in got["accounts"]), "tool_calls": []}
+        name, data = results[-1]["name"], _json(results[-1]["content"])
+        if "error" in data:
+            return {"content": f"The tool said: {data['error']}", "tool_calls": []}
+        if "roster_not_set_up" in data:
+            s, offer = data["roster_not_set_up"], data["roster_not_set_up"]["standard_setup"]
+            text = s["say_first"]
+            if offer:
+                text += f"\n\nYour accounts look like they use the prefix {offer['prefix']}. Want me to pick those?"
+        elif name == "program_results":
+            text = "\n\n".join([*([data["say_first"]] if data.get("say_first") else []), *data["answer_lines"]])
+        elif name == "canvasser_pace":
+            behind = ", ".join(f"{x['person']} ({x['doors_per_day_worked']} a day)" for x in data["behind_pace"])
+            text = f"Behind the {data['pace_target_doors_per_day_worked']} a day pace: {behind or 'nobody'}."
+        elif name == "accounts_to_review":
+            text = " ".join(data["answer_lines"])
+        elif name == "find_accounts":
+            items = data["accounts"]
+            text = f"{data['found']} accounts knocked doors but aren't on the roster. The most doors:\n" + "\n".join(
+                f"- {x['name']} (VAN user {x['van_user_id']}), {x['doors']} doors, {x['standing']}" for x in items
+            ) + "\n\nNone of them count until you add them in the Roster tab."
+        else:
+            text = " ".join([*(data.get("would_change") or []), *(data.get("warnings") or [])]) + " Tap Confirm to save it, or Cancel."
+        return {"content": text, "tool_calls": []}

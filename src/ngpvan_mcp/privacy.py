@@ -24,6 +24,9 @@ NamePolicy = Literal["full", "initial", "none"]
 PII_KEYS = frozenset(
     k.lower()
     for k in (
+        "vanId",
+        "van_id",
+        "van_ids",
         "phones",
         "phone",
         "phoneNumber",
@@ -41,6 +44,11 @@ PII_KEYS = frozenset(
         "unitNo",
         "zipOrPostalCode",
         "geoLocation",
+        "lat",
+        "lon",
+        "latitude",
+        "longitude",
+        "points",
         "preview",
         "dateOfBirth",
         "dob",

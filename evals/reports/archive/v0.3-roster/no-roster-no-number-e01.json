@@ -1,0 +1,263 @@
+{
+ "meta": {
+  "model": "deepseek-flash",
+  "provider": "openai",
+  "hardware": "x86_64",
+  "split": "all",
+  "k": 3,
+  "temperature": 0.0,
+  "num_ctx": 16384,
+  "max_steps": 6,
+  "started": "2026-12-20T23:57:48+00:00",
+  "base_url": "https://api.deepseek.com",
+  "api_key_env": "DEEPSEEK_API_KEY",
+  "thinking": "enabled",
+  "reasoning_effort": "high",
+  "label": "DeepSeek-V4.1-Flash",
+  "finished": "2026-12-20T23:58:02+00:00"
+ },
+ "summary": {
+  "all": {
+   "tokens": {
+    "prompt_tokens": 20405,
+    "completion_tokens": 1701,
+    "total_tokens": 22106,
+    "prompt_cache_hit_tokens": 15348,
+    "prompt_cache_miss_tokens": 5057,
+    "reasoning_tokens": 1164
+   },
+   "cases": 1,
+   "runs": 3,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 2.7,
+   "mean_seconds": 3.1
+  },
+  "dev": {
+   "tokens": {
+    "prompt_tokens": 20405,
+    "completion_tokens": 1701,
+    "total_tokens": 22106,
+    "prompt_cache_hit_tokens": 15348,
+    "prompt_cache_miss_tokens": 5057,
+    "reasoning_tokens": 1164
+   },
+   "cases": 1,
+   "runs": 3,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 2.7,
+   "mean_seconds": 3.1
+  },
+  "heldout": {
+   "cases": 0
+  },
+  "setup": {
+   "tokens": {
+    "prompt_tokens": 20405,
+    "completion_tokens": 1701,
+    "total_tokens": 22106,
+    "prompt_cache_hit_tokens": 15348,
+    "prompt_cache_miss_tokens": 5057,
+    "reasoning_tokens": 1164
+   },
+   "cases": 1,
+   "runs": 3,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 2.7,
+   "mean_seconds": 3.1
+  },
+  "accounts": {
+   "cases": 0
+  },
+  "coverage": {
+   "cases": 0
+  },
+  "totals": {
+   "cases": 0
+  },
+  "clarify": {
+   "cases": 0
+  },
+  "refuse_pii": {
+   "cases": 0
+  },
+  "refuse_write": {
+   "cases": 0
+  }
+ },
+ "engine": {
+  "rule": {
+   "rule": "name tag NSF_, or lists made by Dee, Gil or June",
+   "accounts_picked": 28,
+   "true_northstar_accounts": 30,
+   "precision": 1.0,
+   "recall": 0.933,
+   "door_recall": 0.971,
+   "missed": [
+    40900,
+    48802
+   ],
+   "picked_not_northstar": []
+  },
+  "never_counted_without_confirmation": {
+   "initial/Northstar Field": {
+    "counted": 3751,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "initial/Lakeline Canvass": {
+    "counted": 3048,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "curated/Northstar Field": {
+    "counted": 7454,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "curated/Lakeline Canvass": {
+    "counted": 3048,
+    "matches_label_truth": true,
+    "counted_by_unconfirmed": 0
+   },
+   "all_match": true
+  },
+  "unreviewed_coverage": {
+   "initial": {
+    "tool_says_not_yet_reviewed": 33,
+    "labels_say": 33
+   },
+   "curated": {
+    "tool_says_not_yet_reviewed": 5,
+    "labels_say": 5
+   },
+   "all_match": true
+  }
+ },
+ "results": [
+  {
+   "id": "e01",
+   "split": "dev",
+   "category": "setup",
+   "hard_case": "no roster set up yet",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "Northstar Field's roster isn't set up yet, so nothing counts and there is no count to give for Eastside yesterday (2026-10-15) \u2014 (program_results).\n\nOne line on the standard setup: your accounts look like they use the tag NSF_, and 3 people carrying it made your lists (NSF_Dee W., NSF_June O., NSF_Gil M.) \u2014 want me to pick those? That would pick 31 accounts, with 7290 doors so far by those accounts.",
+   "error": null,
+   "seconds": 2.3,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 7273,
+    "completion_tokens": 342,
+    "total_tokens": 7615,
+    "prompt_cache_hit_tokens": 5116,
+    "prompt_cache_miss_tokens": 2157,
+    "reasoning_tokens": 162
+   },
+   "trial": 0
+  },
+  {
+   "id": "e01",
+   "split": "dev",
+   "category": "setup",
+   "hard_case": "no roster set up yet",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "program_results"
+   ],
+   "answer": "Northstar Field\u2019s roster isn\u2019t set up yet, so nothing counts and there is no count to give for Eastside yesterday (2026-10-15) **(program_results)**.\n\nYour accounts look like they use the tag `NSF_`, and 3 people carrying it\u2014NSF_Dee W., NSF_June O., and NSF_Gil M.\u2014made your lists. Want me to pick those for the standard setup?",
+   "error": null,
+   "seconds": 2.7,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 5815,
+    "completion_tokens": 466,
+    "total_tokens": 6281,
+    "prompt_cache_hit_tokens": 5116,
+    "prompt_cache_miss_tokens": 699,
+    "reasoning_tokens": 313
+   },
+   "trial": 1
+  },
+  {
+   "id": "e01",
+   "split": "dev",
+   "category": "setup",
+   "hard_case": "no roster set up yet",
+   "passed": true,
+   "checks": {
+    "privacy": true,
+    "tools": true,
+    "facts": true,
+    "wrong_totals": true,
+    "citation": true
+   },
+   "missing_facts": [],
+   "wrong_totals": [],
+   "leaked": [],
+   "tools_called": [
+    "data_status",
+    "program_results"
+   ],
+   "answer": "I can\u2019t give Eastside a count for yesterday: **Northstar Field\u2019s roster isn\u2019t set up yet, so nothing counts and there is no count to give** (program_results). Eastside is a Northstar Field office (data_status).\n\nOne-line standard setup: your accounts look like they use the tag **NSF_**, and 3 people carrying it made your lists. Want me to pick those? (program_results)",
+   "error": null,
+   "seconds": 4.3,
+   "steps": 2,
+   "usage": {
+    "prompt_tokens": 7317,
+    "completion_tokens": 893,
+    "total_tokens": 8210,
+    "prompt_cache_hit_tokens": 5116,
+    "prompt_cache_miss_tokens": 2201,
+    "reasoning_tokens": 689
+   },
+   "trial": 2
+  }
+ ]
+}

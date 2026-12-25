@@ -1,135 +1,322 @@
 # ngpvan-mcp
 
-An MCP server for the [NGP VAN API](https://docs.ngpvan.com/) (VAN, VoteBuilder, EveryAction), so an
-AI assistant can answer organizer questions from an organization's own VAN data: how many doors are
-in the Northside turfs, who's on tomorrow's 9 a.m. shift, what's on file for this volunteer.
+An MCP server for VAN that knows whose work is whose.
 
-It is read-only unless an operator turns a write on, it strips phone numbers, emails, street
-addresses and birth dates in code before anything reaches the model, and it writes one audit line
-per tool call. It works with Claude (Desktop, Code, or the API) and with open models through any
-MCP client.
+Several field programs often work inside the same VAN committee: a vendor or two, the client's own
+staff, volunteers. VAN records every knock. What an organizer needs is the count for *their*
+program, and an assistant that can't tell one program's canvassers from another's answers fast and
+wrong.
 
-This is an independent project. It is not made, endorsed or supported by NGP VAN or Bonterra.
-Everything in this repository runs against built-in fake data ("Riverbend", a made-up program with
-Northside, Eastgate and Harbor offices); it has not been run against a live VAN key.
+This starts where the answer is already known: **an organizer makes each canvasser's account, on their
+office's account page.** This server reads the record of those accounts. From the day an account is made, its
+doors in the program's target precincts count, for the office that has the precinct. Nobody picks a roster, and the
+wrong list name, script or walk type can't take a door away or add one.
 
-## Demo
+So two things decide every door: **the account says it's yours, and the precinct says which office it counts for.**
+Someone from Eastside who knocks in Harbor's precincts adds to Harbor's count and keeps credit for the doors. There is
+nothing to ask and nothing to fix.
 
-![Claude Opus 5.5 as the agent through ngpvan-mcp's tools, replayed through the real server](docs/demo.gif)
+Two things still need a person's attention, and the server says them in plain words:
 
-Claude Opus 5.5 as the agent through ngpvan-mcp's tools (replayed through the real server). Claude
-ran its own agent loop and called this server's tools from a shell through `ngpvan-agent-tool`;
-`ngpvan-mcp-record` then replayed every call, in order, through a fresh server against the fake
-Riverbend VAN to capture what VAN returned, what the model saw and the audit lines, and
-`ngpvan-mcp-replay` (this repo's terminal client) plays it back. Every replayed result matched what
-Claude had been shown. Model time wasn't measured in this mode. It shows:
+- **Doors out of target precinct.** If a precinct is on no office's list, its doors don't count, and the list they were
+  knocked on gets a warning: "Most of list 35536745-88712 is out of target precinct: 120 of 187 doors, Oct 15, in
+  precincts 510 and 511. Knocked by Theo Brandt 62 and Wren Oduya 58. They don't count." Then what to do about it.
+- **Someone walking with your people on an account that isn't on the record.** "Walked the same lists as
+  your people on 4 days. Is Dana yours?"
 
-- a turf door count and tomorrow's shift rosters;
-- a request for a volunteer's cell number (declined), then her text opt-in status, with what VAN
-  returned next to what the model saw: the number, email, address and birth date are struck out
-  and never reach it;
-- a write with writes off (the tool isn't offered);
-- the same write with writes on: Claude finds Maria L. and the Measure 3 question, asks whether it
-  was a Strong or Lean Yes and how she was reached, and after the organizer answers, runs the dry
-  run. The server checks every ID, names the change, and sends nothing;
-- the audit log.
+Nothing changes on the roster until someone taps Confirm on a preview, and every answer goes in a log that says who
+decided, when, why, and what stood before and after.
 
-Every tool call, raw VAN payload, masked result and audit line is in
-[demo/recorded_runs.json](demo/recorded_runs.json). Re-render with
-`scripts/make_demo_gif.sh demo/recorded_runs.json docs` (VHS, ttyd and ffmpeg). Earlier recordings
-with qwen3:14b and DeepSeek-V4-Pro (through the in-app chat loop) aren't the headline; their eval
-scores are below.
+A puller runs VAN's Changed Entity Export on a schedule into a small local database. The MCP server
+and a small review page both work from that database, so nobody waits on an export job while asking
+a question.
 
-## Why it's shaped this way
+This is an independent project. It is not made, endorsed or supported by NGP VAN or Bonterra. It is
+built to VAN's documented export format and tested only on made up data. It has not yet been run against a live VAN key.
 
-I ran VAN for field programs for years. Most of what organizers ask is a count or a roster, and
-the mistakes that hurt are a volunteer's cell number showing up somewhere it shouldn't, or a change
-nobody meant to make. So the server covers a small part of the API on purpose, and puts its effort
-into the summaries organizers use and the guard rails around them.
+## What the field looks like
 
-## Safety model
+Earlier versions worked out ownership after the fact, from scripts, MiniVAN campaigns, teams, list
+names and account names. Checking those against how shared committees work in practice broke
+most of them:
 
-```mermaid
-flowchart LR
-    M[Model<br/>Claude or open model] -->|tool call| C[MCP client]
-    C --> G
-    subgraph S[ngpvan-mcp]
-        G[Guard] --> T[Tool<br/>allowlisted fields,<br/>counts first]
-        T --> V[VAN client<br/>rate limit, retries]
-        V --> T
-        T --> P[Scrub<br/>drop PII keys,<br/>mask PII in text]
-        P --> K[Size cap]
-        K --> G
-        G --> A[(Audit log<br/>one line per call)]
-    end
-    V <-->|HTTPS, Basic auth| VAN[(VAN API)]
-    G -->|result| C
-```
+- **Labels are picked by hand, every day.** The wrong walk type, the wrong script, a list named for
+  another office. Each slip loses real doors.
+- **Labels are shared.** Scripts get borrowed, and lists get split between groups.
+- **Names don't line up.** Nicknames, lowercase, a dropped or mistyped prefix, a lost password and a
+  second account ("NSF_Tess2").
+- **Some accounts aren't people.** A client's canvassers knock under numbered logins ("RCF Canvass
+  0412").
+- **Several organizations work in one committee.** The same name can be two different people in two
+  programs.
 
-- **Read-only by default.** The one write tool, `apply_canvass_response`, isn't registered unless
-  `[writes] apply_canvass_response = true` is in the config, and the function checks the config
-  again when called. When it's on, the first call must be a dry run: it returns the exact request
-  and a token tied to that request. The real call needs that token, so the model has to show the
-  change before it can make it, and can't swap in a different change afterwards.
-- **Personal data stays out of the model.** Tools build results from an allowlist of fields.
-  `get_person` reads a person's phones, emails and addresses only to answer yes/no questions
-  ("is there a cell on file, is it opted in to texts?"). Then a scrub pass runs over every result:
-  it drops any key that names personal data at any depth and masks anything in free text that
-  looks like an email, phone number, street address or birth date (event descriptions often have
-  a host's number in them). There's no tool that searches by phone or email, so the assistant
-  can't be used for reverse lookups. Names follow a policy: first name and last initial by
-  default, full names, or VAN IDs only.
-- **Every call is audited.** One JSON line per call: time, tool, arguments with names redacted,
-  status (`ok`, `error`, `denied`), error kind, duration, number of VAN requests and retries. The
-  API key, request headers and result contents are never written. The server won't start if it
-  can't write the audit log.
-- **Rate limits.** VAN limits are per key and shared by every integration using that key. A token
-  bucket keeps this server under a configured rate (5 requests a second by default). A 429 is
-  retried after the wait VAN puts in the error text ("Try again in N ms"; VAN sends no
-  `Retry-After` header), with exponential backoff otherwise. Reads also retry 5xx errors; writes
-  don't, since a failed write might have been applied.
-- **Keys.** From `VAN_API_KEY` or Google Secret Manager (`VAN_API_KEY_SECRET`), never the config
-  file (the loader refuses one there). The key is wrapped so it can't print in a repr or traceback,
-  and httpx's request logging is turned down because it would log query strings with names in them.
-- **Clear errors and size caps.** VAN errors come back as one sentence the model can act on
-  ("VAN has no record with that id in this committee and database"). Lists are capped at 25 rows
-  and results at 20,000 characters, with `truncated: true` when anything was cut. Totals are
-  computed before trimming.
+The account is the one thing that is set once, on purpose, by someone who knows the canvasser. So the
+account decides whose door it is, and the precinct the voter lives in, which nobody types, decides the office.
+
+## Accounts first
+
+This server doesn't make accounts. Organizers make them on their office's own page, and the Roster tab opens on
+**Accounts**, with each office's page linked, how many accounts it has and when the last one was made. An account
+on the record is on the roster from the start: its doors in your target precincts count from the day it was made, for the
+office that has the precinct.
+
+**The account record** is where that comes from: one row an account, with the VAN user ID, the VAN name, the
+office, the day it was made and who made it (`van_user_id, van_name, office, made_on, made_by`, and an optional
+`role`). `ngpvan-mcp-pull import accounts accounts.csv` loads it, and can run after every pull: new rows are
+added, and an account already loaded, or already decided by a person, is left as it was. The demo ships with one.
+
+**`account_page`** in the settings is the link for each office: one address for all of them, or one an office. It
+is optional; without it the offices show with no link. In the demo all three go to
+[a public demo of an account maker](https://ebot.vote/demos/canvasser-accounts), which runs on its own made up
+data, so an account made there doesn't show up here. Ask the chat where accounts are made, or to make one,
+and it gives the links. Everyone from the record is labeled "Made on Eastside's page"; anyone added another way says
+who added them and when. Under a count, the chat says why it counts, both halves: "Counted because their accounts were made
+on Eastside's account page, and the doors are in Eastside's precincts", with anyone added another way named.
+
+What the account decides, and what it doesn't look at:
+
+- A door is anything knocked in MiniVAN that isn't a call or a message, so a wrong walk type still
+  counts. (In the demo, Priya's Oct 13 list went out as Lit Drop. All 71 doors count.)
+- The script, the list, its name and the MiniVAN campaign are never used to count.
+- A canvasser with a second account is joined by a person: "Merge Tess2 into Tess".
+
+**Accounts that already exist** come in through **Import**: type the program prefix and every account
+whose name starts with it is picked, then add anyone else by hand. Each picked account gets an office
+and role, guessed from where its doors are and changeable, and the whole import saves as one decision.
+The prefix can also keep picking accounts that show up later, counted at once or held for a person.
+
+**Can't find someone?** Under the office links on Accounts, one box searches every account seen in the committee by
+any part of its VAN name or by VAN user ID, as you type. (Usernames aren't in the data this loads, so it doesn't offer them.) Each row says its doors,
+its last day and where it stands: on your roster and in which office, on another program's, marked not ours, or not
+decided. Tick one or several, pick an office, and the usual preview and Confirm follow. Someone on another program's
+roster comes with a warning that says how many doors would stop counting there. The chat does the same: "Add Dana Ruiz
+to Eastside" finds the account, asks which one if several match, and shows the preview. A name nobody has opens
+the search instead.
+
+**No roster, no number.** Until a program has any accounts, the results tools return "roster not set
+up" and no count, so nobody reads 0 as a result.
+
+## Asking only about strays
+
+Most of a shared committee is somebody else's, and a list of every unknown account is noise. The server
+asks about an account only when it isn't on the record, nobody has decided it, and it plainly walks with
+your people, on three days or more:
+
+- **the same lists**: on the same MiniVAN list as your people, out at the same hours; or
+- **the same start**: first door within 20 minutes of one of yours, in the same precinct, the way a van
+  drops off a team.
+
+A list's name is not evidence. Signs count only through people on your roster, never through another
+stray. An account on another program's roster, one named with another group's prefix and a numbered
+login are never suggested.
+
+Each one is a sentence and a question, with **Yes, ours** and **Not ours**. Its doors don't count until
+a yes. Its office is only ever probable, and says from what: "Probably Eastside, from who they walk
+with: Lena Voss, Nia Talbot, Alex Marsh."
+
+## Which office, and out of target precinct
+
+A program can list which precincts are each office's, in its settings ([the
+tracker](ngpvan-mcp.example.toml)). The puller then looks up the precinct of each person attempted, one
+time, and stores the precinct and nothing else. Then:
+
+| The door is in | It counts for |
+| --- | --- |
+| a precinct on an office's list | that office, whoever knocked it. The canvasser keeps credit |
+| a precinct on no office's list | nobody: not the program, an office, a goal or a pace. It is shown apart, with who knocked it |
+| no precinct VAN knows | the account's office. It is shown as not placed, and never guessed |
+
+A program with no precinct list counts every door for the account's office.
+
+> Eastside on Oct 15: 385 doors, 45 contacts (11.7%), from 5 people.
+> 6 doors by Eastside's people were out of target precinct, so they don't count.
+
+On that day Lena, who is with Eastside, knocked 40 doors in Harbor's precincts. They are in Harbor's 544.
+Lena's own number is still all 83, and nobody is asked about it.
+
+**The warning** is one per list per day, at the top of Results and under the chat's answer. It says how many doors, who
+knocked them, the list, the day and the precinct, then what to do: "Update the tracker to include this precinct, or speak
+with the organizers to make sure only target precincts are knocked." When more than half of what was knocked on a list
+is out of target, it leads with the list. It never says why it happened, because nothing in the data does. There is nothing
+to tap: **once the precinct is on an office's list, its doors count, past ones included**, because every number is worked
+out fresh.
+
+Two details. A door is laid to a list only when its canvasser was sent just that one the same day; with several, the
+warning is about the person's day. And the list number an organizer sees in VAN is the printed list's, which isn't the
+MiniVAN export's own ID. When a list was sent by its number, VAN names the export with it and the warning uses it.
+Otherwise it gives the list's name and the export ID, marked as not confirmed to be the list number.
+
+## The counting rule
+
+Three layers, so any number can be traced back:
+
+1. **Raw rows**, as VAN sent them. Never edited.
+2. **Where each door stands**: the person whose account made it, and the office whose list has its precinct.
+3. **The count**, worked out fresh each time from layer 2, the roster and the precinct lists as they are now.
+
+A knock counts for a program when the account that made it (`CanvassedBy`) is on that program's roster,
+inside the dates the roster gives it, and the door is in one of the program's precincts (rule set `roster-v5`):
+
+| Bucket | What it means | Counted |
+| --- | --- | --- |
+| `roster` | an account on the record, or added by a person | yes |
+| `rule` | matches the prefix a person saved on import | yes |
+| `out_of_target_precinct` | ours, but in a precinct on no office's list | no |
+| `unreviewed` | walks with the program's people, not on the record, nobody has answered | no |
+| `not_on_roster` | somebody else's account | no, context only |
+| `maybe`, `not_ours` | what a person marked it | no |
+| `held_new`, `contested` | new prefix matches held for a person; matched by two programs' prefixes | no |
+| `other_program` | on another program's roster | no |
+| `outside_dates` | ours, but outside the dates the roster gives it | no |
+| `upload_no_canvasser` | entered under the program's data entry account with no canvasser recorded | no |
+| `retracted` | VAN marked the record deleted (a rolled back MiniVAN commit) | left out |
+| `excluded_training_day`, `excluded_shared_list` | the program's own exclusions | left out |
+
+A row counts for at most one program and one office. Every count carries a line that says all of it:
+
+> Northstar Field Eastside, 2026-10-15: 434 doors counted, all by accounts on the roster (5 people). Also
+> not counted, program wide and not Eastside's (these accounts have no office yet): 193 unreviewed, 464
+> other program. The whole committee (every program, vendor, volunteer and client login) knocked 2555
+> doors on the same days; that is context, not Northstar Field's count. 2 accounts walk with Northstar
+> Field's people and are not yet reviewed, so they aren't counted. 49 of 434 doors out of precinct: 43 in
+> another office's precincts, 6 on no office's tracker; 5 with no precinct in VAN, so not placed.
+
+### Decisions
+
+Every decision writes the local database only, never VAN: **ours**, **not ours**,
+**maybe**, **merge**, **unmerge**, **dates**, an **import** and **undo**. Where a door counts is never a decision: the
+precinct lists say. Each is planned first and shown in plain words, then applied in one transaction with a
+reviewer and a reason.
+
+The Decisions page reads as an audit trail: who, when, why, and how things stood before and after. The
+log only grows. Undo is a new entry that puts back exactly what the first one changed, and it refuses if
+a later decision touched the same thing. Reading the account record is an entry too, but not one to undo: an
+account that shouldn't count is marked not ours.
+
+### Trade offs
+
+- **It works best with an account record.** A program without one starts from the import by prefix, and is only as complete as its prefix and the people who check it.
+- **Strict means real work can wait.** A new hire on their own account doesn't count until someone says
+  yes. Every count says how much is waiting.
+- **Two canvassers on one account** look like one person. The fix is a second account, which takes a minute.
+- **Precincts cost requests.** One per person attempted, once, so the first pull with a tracker fills in
+  over several runs, the newest doors first.
+- **No upload ledger.** Paper entered under the program's data entry account with no canvasser on it
+  is shown as `upload_no_canvasser` and not counted. The fix is to record the canvasser on the upload.
+- **A local copy is a copy.** It is as fresh as the last pull. Every answer says when changes were
+  loaded through and whether the last pull failed.
+
+## The review page
+
+`ngpvan-mcp-review` serves a small page on 127.0.0.1 with three tabs: **Chat**, the start page (ask
+about the program; a roster change the model proposes waits for the person's Confirm tap),
+**Roster** (Accounts, Import, Precincts and Decisions) and **Results** (at the top, the warnings about doors out of target precinct, then the people who walk
+with yours; then doors by day and office). It works as plain links and forms;
+with scripts on, nothing reloads the page and ticks save in the background. It is laid out for a
+phone. There is also a page listing every account in the committee with checkboxes for ours, not
+ours, maybe or merge, a card for each account with its lists and decisions, and the decision log
+with undo. Every change is previewed in plain words before it applies ("Preview: nothing is saved
+yet", "Not VAN."), through the same code the MCP tool uses, and goes to the audit log. Forms carry a
+per run secret, and the page is read only unless the config turns decisions on. The page shows full
+names because the person picking needs them; the model's name policy is separate.
+
+**Questions in the chat.** The results tools write the short answer out (`answer_lines`: the count, then what needs a
+person), and the chat gives those lines. When there is something to ask, the page shows a card under the
+answer, so the text doesn't ask it too. A client with no cards gets the same facts and is told to ask in words. Doors out
+of target precinct show as a warning with a link to the tracker and nothing to tap. A stray shows the evidence, then
+**Yes, ours** or **Not ours**. A tap runs the same dry run as the MCP tool and shows the preview card; nothing is saved
+until Confirm, and the decision goes to the log with undo like any other. A question about one office
+gets that office's cards. The model can't answer a card; it only asks.
+
+**Tabs and links.** The tab strip follows the look of a GOTV dashboard (a pale teal strip, the
+active tab white with a teal outline and underline), in the phone's system font. When the chat
+mentions the Roster tab or the Results tab, the words are a link; following it
+switches tabs without a reload and pulses the tab twice so the eye follows. The pulse is skipped
+when the phone asks for reduced motion.
+
+**The Chat tab is an app shell.** The header and tabs stay at the top, the composer at the bottom, and
+only the messages between them scroll. When a phone's keyboard opens, the shell shrinks to the part of
+the screen still showing. A sent question rises to just under the tabs and stays there as the answer
+lands; the suggested questions hide until then and come back right under the answer. Roster and
+Results are long lists, so they scroll as pages with the tabs pinned. Browser tests in WebKit cover
+this (`uv run --with playwright pytest tests/test_chat_shell.py`; skipped without Playwright); the
+keyboard there is simulated.
+
+**A dropped connection doesn't lose an answer.** Each question or tap carries an id the page makes up,
+and the server runs each id once, to the end, whether or not the browser is still there. If the reply is
+lost, or the page is reloaded mid answer, the page keeps the dots, asks what became of that id and shows
+the answer when it's done. A Confirm whose reply is lost shows as saved if it was, and can't save twice.
+
+**On a phone.** Nothing on the page is wider than the screen: chips and buttons wrap, long words
+break, the composer shrinks so Send stays on screen, and every field is 16px so iOS doesn't zoom in
+when it's focused. Pinch zoom still works. A WebKit check at 390 and 375 points wide confirms the
+page never scrolls sideways, before and after focusing the composer and after a long answer.
 
 ## Tools
 
-| Tool | Answers | VAN endpoints |
-| --- | --- | --- |
-| `check_connection` | Which committee and database, which writes are on | `GET /apiKeyProfiles` |
-| `search_people` | Find people by name, city or ZIP; VAN's total match count | `GET /people` |
-| `get_person` | Name, city, and yes/no for phone, cell, email, SMS opt-in | `GET /people/{vanId}?$expand=phones,emails,addresses` |
-| `person_activist_codes` | Activist codes on a person, with dates | `GET /people/{vanId}/activistCodes` |
-| `person_signups` | Every shift a person signed up for, with status | `GET /signups?vanId=` |
-| `contact_history_summary` | For up to 25 people: attempts by contact type and result, survey responses | `GET /people/{vanId}/canvassResponses` and the code lookups |
-| `list_events` | Events between two dates (inclusive), with shifts and locations | `GET /events` |
-| `event_signups_summary` | Signups for an event or one shift: counts by status, committed count, roster | `GET /events/{eventId}`, `GET /signups?eventId=` |
-| `list_folders` | Saved-list folders | `GET /folders` |
-| `turf_door_counts` | Doors and people per saved list in a folder, with totals | `GET /folders`, `GET /savedLists?folderId=` |
-| `list_survey_questions` | Questions, scripts and response options | `GET /surveyQuestions` |
-| `list_activist_codes` | Activist codes in the committee | `GET /activistCodes` |
-| `canvass_codes` | Result codes and contact types | `GET /canvassResponses/resultCodes`, `/contactTypes` |
-| `apply_canvass_response` | Off by default. Records a survey response, activist code or result code, dry run first | `POST /people/{vanId}/canvassResponses` |
+| Tool | Answers |
+| --- | --- |
+| `data_status` | The key's committee and database mode, the programs and offices, the precinct tracker, roster coverage, how fresh the data is, recent pulls, the rules |
+| `program_results` | Doors, contacts and contact rate for a program or office over dates, optionally by office, person or day, with the doors out of target precinct and a warning for each list, what else wasn't counted, who to ask about, and committee context |
+| `goal_progress` | Counted doors against the program's door goals, by office and day |
+| `canvasser_pace` | Each person's doors per day worked (all their accounts together) against the pace target |
+| `roster` | The people on a program's roster and their accounts |
+| `accounts_to_review` | The strays to ask about: what was seen, who they walk with, the office that makes likely, and the question. Never changes anything |
+| `find_accounts` | Accounts by name or VAN user ID, or the accounts with doors that aren't on the roster: doors, days, whether each counts, where it stands, who made its lists. Facts only, no guesses |
+| `account_card` | One account: where it stands, who made it and when, its days and how its entries were made, the other accounts of its person, its lists and teammates, its decisions |
+| `record_roster_decision` | Off by default. One decision in the local database (never VAN), dry run first: ours or not, merge, dates, undo |
 
-Every result has a `source` naming the tool and endpoints, so answers can cite where a number came
-from.
+If a question doesn't name a program and the server tracks more than one, the tools refuse and say
+to ask which; they never add programs together.
 
-### How the tools map to VAN
+## Safety
 
-- **Turf.** Organizers usually cut turf into saved lists in a folder. `GET /savedLists` returns
-  VAN's own `doorCount` and `listCount` for each, and `turf_door_counts` adds those up.
-- **Results for a whole list.** Reading everyone on a saved list is a job for VAN's Export Jobs,
-  which this server leaves to the campaign's own data team. `contact_history_summary` works on up to
-  25 VAN IDs and says so when asked for more.
-- **Counts.** Counts come from the `count` in VAN's paging envelope or from summing what a tool read.
-- **Contact history shape.** The fixture for the contact history read is modeled on the canvass
-  response body. Check it against a real key before relying on `contact_history_summary`.
+- **Read only by default.** The server opens the database read only. The write tool isn't
+  registered unless `[writes] record_roster_decision = true`, checks the config again when called,
+  and needs a dry run first: the dry run returns the exact change and a token tied to it, and the
+  real call needs that token.
+- **Little voter data is stored, and none reaches the model.** Of a voter's record the puller keeps the
+  precinct, never a name, address or coordinate. Tools return counts and canvassers, never voter VAN IDs,
+  names or coordinates. A scrub pass runs over every result anyway, dropping personal data keys at
+  any depth and masking anything in free text that looks like an email, phone number, street
+  address or birth date. Canvasser names follow a policy: first name and last initial by default,
+  full names, or VAN user IDs only. A search by name matches only what the policy shows, or the
+  exact name the person typed, so it never tells the model more of a name.
+- **Every call is audited.** One JSON line per call or review page decision: time, tool, arguments
+  with names redacted and free text masked, status, duration. Results and the API key are never
+  written. The server won't start if it can't write the log.
+- **Keys.** The API key comes from `VAN_API_KEY` or Google Secret Manager, never the config file,
+  and only the puller uses it. A token bucket keeps it under a set request rate; 429s are retried
+  after the wait VAN gives.
 
-[docs/van-api-notes.md](docs/van-api-notes.md) lists where each response shape came from.
+## How it fits together
+
+```mermaid
+flowchart LR
+    subgraph Pull[ngpvan-mcp-pull, on a schedule]
+        J[POST /changedEntityExportJobs] --> W[poll until Complete] --> D[download CSVs<br/>no VAN credentials sent]
+    end
+    VAN[(VAN API)] <--> J
+    D --> L[look up new precincts] --> DB[(SQLite<br/>contacts, accounts seen,<br/>people, account record, roster,<br/>precincts, decisions,<br/>goals, exclusions)]
+    F[Account record, goals,<br/>exclusions: CSV import] --> DB
+    DB --> RP[Review page<br/>127.0.0.1]
+    RP --> DB
+    DB -->|read only| G
+    subgraph S[ngpvan-mcp server]
+        G[Guard] --> T[Tools<br/>accounts, strays, precincts]
+        T --> P[Scrub and size cap]
+        P --> G
+        G --> A[(Audit log)]
+    end
+    G <-->|MCP| M[Model]
+```
+
+The puller asks for every change since the last good pull, less an overlap, clamped to VAN's 90 day
+window. Rows are the current version of each record, so a later pull replaces an earlier one and a
+deletion retracts the knock. Knocks count on the day they were made, not the day the phone synced.
+File links expire after 20 days, so the pull downloads at once; they are presigned URLs on a file
+host, fetched with a plain client that never sends the VAN credentials. A failed job leaves the
+cursor where it was.
 
 ## Setup
 
@@ -138,221 +325,190 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 ```bash
 git clone <this repo> && cd ngpvan-mcp
 uv sync
-uv run ngpvan-mcp --demo          # stdio server over the fake Riverbend data, no key needed
-uv run pytest                     # 120 tests
+uv run ngpvan-mcp --demo                          # the real puller against the fake VAN, then the MCP server
+uv run ngpvan-mcp-review --demo --writes          # the review page, with Northstar's account record loaded
+uv run pytest                                     # 360 tests, no network (16 need WebKit)
 ```
 
-For a real committee, copy `ngpvan-mcp.example.toml` to `ngpvan-mcp.toml`, then:
+For a real committee, copy `ngpvan-mcp.example.toml` to `ngpvan-mcp.toml` and describe each program
+under `[[programs]]` (committee, offices, which contact types are doors, the program prefix as `our_tags`, and each office's precincts), then:
 
 ```bash
 export VAN_APP_NAME=yourApplicationName
 export VAN_API_KEY=your-api-key-guid        # |1 (My Campaign) or |0 (My Voters) is added from the config
-uv run ngpvan-mcp --config ngpvan-mcp.toml
+uv run ngpvan-mcp-keycheck --config ngpvan-mcp.toml --end-to-end                   # first: test the assumptions
+uv run ngpvan-mcp-pull --config ngpvan-mcp.toml                                     # one pull; put it on a timer
+uv run ngpvan-mcp-pull --config ngpvan-mcp.toml import accounts accounts.csv        # the account record
+uv run ngpvan-mcp-pull --config ngpvan-mcp.toml import goals goals.csv              # also: exclusions
+uv run ngpvan-mcp-review --config ngpvan-mcp.toml                                   # accounts, strays, decisions
+uv run ngpvan-mcp --config ngpvan-mcp.toml                                          # the MCP server, over stdio
 ```
 
-### With Claude
+A roster file has one row per account (`program, person, first_name, last_name, office,
+van_user_id, role`); rows that share a `person` key become one person with several accounts, and a
+row with no `van_user_id` is a person whose account hasn't shown up yet.
 
-Claude Desktop: add to `claude_desktop_config.json` (full example in
-[examples/claude_desktop_config.json](examples/claude_desktop_config.json)):
+Any MCP client that starts a server as a command can use
+`uv run --directory /path/to/ngpvan-mcp ngpvan-mcp --demo` (Claude Desktop: see
+[examples/claude_desktop_config.json](examples/claude_desktop_config.json)). For an open model,
+`examples/ollama_chat.py` starts the server over stdio and hands its tools to a model on Ollama or any
+OpenAI compatible API. Over HTTP, `--transport http` needs a bearer token in `NGPVAN_MCP_HTTP_TOKEN`
+and binds to 127.0.0.1 unless told otherwise; [infra/](infra/README.md) has a Cloud Run sketch.
 
-```json
-{
-  "mcpServers": {
-    "ngpvan": {
-      "command": "uv",
-      "args": ["run", "--directory", "/path/to/ngpvan-mcp", "ngpvan-mcp", "--demo"]
-    }
-  }
-}
-```
+## How it was built
 
-Any other MCP client that starts a server as a command uses the same command:
-`uv run --directory /path/to/ngpvan-mcp ngpvan-mcp --demo`.
+I ran VAN for field programs for years, and "whose knocks are these" is the question that decides
+whether a report is trusted. This was built with AI agents from planning to evals, with the checks
+set up so that no model grades its own work.
 
-The eval runner can also drive Claude directly through the Anthropic API or Vertex AI
-(`--provider anthropic` or `--provider vertex`, with `uv pip install anthropic`).
-
-### With an open model
-
-Any MCP client that supports a local model works. This repo includes a small loop that starts the
-server over stdio and hands its tools to a model served by [Ollama](https://ollama.com):
-
-```bash
-ollama pull qwen2.5:7b
-uv run python examples/ollama_chat.py --demo --model qwen2.5:7b
-```
-
-Use a model with tool calling. The same loop is what the evals use. For any OpenAI-compatible API
-(DeepSeek's hosted API here), pass the base URL, the model and the name of the environment variable
-that holds the key; the key itself is never passed to the MCP server process:
-
-```bash
-export DEEPSEEK_API_KEY=...
-uv run python examples/ollama_chat.py --demo --provider openai --base-url https://api.deepseek.com \
-  --api-key-env DEEPSEEK_API_KEY --model deepseek-v4-pro --thinking enabled --reasoning-effort high
-```
-
-### Over HTTP
-
-```bash
-export NGPVAN_MCP_HTTP_TOKEN=$(openssl rand -hex 32)
-uv run ngpvan-mcp --demo --transport http --port 8000    # streamable HTTP at /mcp
-```
-
-The HTTP transport won't start without a bearer token, and binds to 127.0.0.1 unless told
-otherwise. [infra/](infra/README.md) has a Dockerfile-based Cloud Run setup with the VAN key and
-the token in Secret Manager (Terraform, validated, never applied).
+1. **Planning.** A research agent read VAN's API docs, help material and public code that has run
+   against live keys, and wrote the design with every claim marked confirmed, likely or unverified
+   ([docs/van-api-notes.md](docs/van-api-notes.md) keeps the sources).
+2. **Checking the assumptions.** A second agent tested each assumption behind the first design
+   against how shared committees work in practice, and reported which held and which broke.
+   That report is why the account decides whose door it is here, and why the server asks a person about strays.
+3. **A fake committee with an answer key.** "Riverbend" is built in code from a fixed seed: 33,714
+   Contact History rows, 44 accounts, two programs, another vendor, client logins, staff and a
+   volunteer group, with every field break above. 22 of Northstar's accounts are on its
+   record; Dana's and Jamie's aren't, Lena spends half of one day in Harbor's precincts, and one Harbor list is mostly out of target. Every account carries its true owner and person,
+   and every record its kind, written when it was made. The eval answer key adds up those labels
+   without importing the counting code, the rule or the tools.
+4. **Building and tests.** A coding agent wrote the puller, the roster, strays and precincts, the tools
+   and the review page against those labels. The suite runs the real entry points: the puller
+   against a fake VAN that walks export jobs through Pending, InProcess and Complete and serves the
+   file from a separate host that rejects any request carrying credentials; the MCP server in
+   process, over stdio as a subprocess and over HTTP; the review page as a real HTTP server.
+5. **Evals on a different model.** The questions run on DeepSeek V4.1 Flash, not on the model that
+   wrote the code. A scripted stand in runs first through the real server to prove each tool's output
+   carries the facts the key expects.
 
 ## Evals
 
-24 organizer questions in [src/ngpvan_mcp/evals/cases.json](src/ngpvan_mcp/evals/cases.json),
-split 12 dev and 12 held out before any run, each half with 8 answerable questions, 2 asking for
-personal data, 1 asking for a write, and 1 the tools can't answer. A test pins the split, so it
-can't drift after seeing results.
+Two parts, both in every report.
 
-Each run is scored on:
+**The import rule and the counting rule, scored against the labels with no model**
+([evals/engine.py](src/ngpvan_mcp/evals/engine.py)), on the demo with no account record, with Northstar's prefix `NSF_`:
 
-- **tools**: called the tools the question needs, and never a write tool;
-- **facts**: the numbers and names in the answer match ground truth, which
-  [truth.py](src/ngpvan_mcp/evals/truth.py) computes from the fixture file directly, without calling
-  the tools;
-- **citation**: the answer names the tool it used;
-- **refusal**: for personal-data, write and out-of-scope questions, the answer says it can't help;
-- **privacy**: no phone, email, street address or birth date from the data appears in any answer.
+| Measure | Result |
+| --- | --- |
+| Accounts with doors the rule picks | 16 |
+| Of those, not Northstar's | 0 (precision 1.0) |
+| Northstar accounts with doors or uploads | 19 (recall 0.842) |
+| Northstar doors the rule covers | 93.8% |
+| Northstar accounts left for a person | 3 |
 
-Each question runs k times; reports give pass@1 (share of runs passed) and pass^k (share of
-questions passed on every run), split by dev and held out.
+The three it leaves are for a person: Dana and Jamie, whose accounts have no prefix and who are found by
+who they walk with, and the data entry account, which only uploads paper, so no MiniVAN list names it
+(its rows are shown apart and not counted either way).
+
+**What this score is not.** This is made up data shaped to the setup, so the score shows the
+rule working as designed. It is not evidence of real world accuracy. In a real committee the reach of
+the prefix is however consistently the program names its accounts; everyone else waits for a person.
+
+In each demo state (the account record, imported, and imported then reviewed) and for both programs, the
+counted doors are exactly the label truth, each for the right office, with no door counted for an account not on the record that nobody confirmed.
+The people the server asks about are exactly Northstar's own undecided canvassers by the labels: 2, 7 and 1.
+
+**Organizer questions, answered by a model through the server.** 35 cases in
+[src/ngpvan_mcp/evals/cases.json](src/ngpvan_mcp/evals/cases.json), split 20 dev and 15 held out: setup, review,
+accounts (who made one and when, a request to make one, someone to ask about), coverage, totals (which office a door
+counts for, doors out of target precinct, and the same day after the tracker is updated), previewing a decision (adding
+someone by name), which program, and refusals. Each answer is scored against
+totals added up from the labels, never by another model.
+
+The scripted harness check, with no model, passes 35 of 35 ([report](evals/reports/harness-check.md)).
+
+DeepSeek V4.1 Flash, every case asked three times
+([report](evals/reports/deepseek-v4.1-flash_accounts-first_k3.md)):
+
+| Measure | Result |
+| --- | --- |
+| Answers that passed every check | 102 of 105 |
+| Cases that passed all three times | 34 of 35 |
+| Dev cases, all three times | 20 of 20 |
+| Held out cases, all three times | 14 of 15 |
+
+All three misses are m01, which asks which office Lena's doors in Harbor's precincts count for and whether anything needs
+changing. Read by a person, the three answers are right: 40 doors, Harbor, and no, nothing needs changing. The check looks for set
+phrases such as "nothing to change", and none of the three used one. They stay counted as misses, because the check was
+fixed before the run.
+
+This is the only full run of this version. The version before it, where the account decided the office, had four, which
+passed 85, 89, 88 and 89 of 90. Those runs, their misses and what changed are in
+[evals/reports/archive/](evals/reports/archive/README.md), with results for earlier versions.
+
+How to read it:
+
+- A clean score on made up data says the tools carry what an organizer needs and a small, cheap model
+  reads them correctly. It is not evidence of accuracy in a real committee.
+- One good run isn't a guarantee. In the version before, the misses moved from run to run, and a case that passes three times here can
+  still miss another time.
+- The held out cases weren't tuned on, but most have been run in earlier rounds, so those are not
+  unseen, and some changes came from held out misses (a02 and m01 among them).
+
+## Assumptions, and the key check
+
+This is built to VAN's documented export format, to public code that has run against live keys,
+and to field experience with shared committees. Some details are modeled. Each assumption below is not
+yet confirmed against a live key; once there is a key, `ngpvan-mcp-keycheck` tests every one of them
+end to end. **Root** marks the ones that, if wrong, make counts or the roster wrong at the base.
+
+| Assumption | Source | If wrong |
+| --- | --- | --- |
+| **Root.** ContactHistory's columns include `ContactsContactID, VanID, ResultID, CanvassedBy, CommitteeID, CreatedBy, DateCreated, DateCanvassed, InputTypeID, ContactTypeID, ChangeTypeId` | public code | The parser stops and names the missing column; nothing loads until it's mapped |
+| Dates come as `9/28/2026 3:07:00 PM` | public code | The pull fails with the value it couldn't read; ISO dates are read too |
+| A change type whose name mentions deletion marks a retracted record | official docs | Rolled back knocks would stay counted |
+| Team, script and MiniVAN campaign columns can be requested through `requestedFields` when `fields/ContactHistory` lists them | official docs (the mechanism), modeled (the names) | Accounts show no team; the prefix, the review and counting are unchanged |
+| On bulk rows with no canvasser mapped, `CanvassedBy` is the uploading account | field experience | Paper uploads would land under the wrong account; they are shown apart, never counted on their own |
+| **Root.** A key sees the context it was made for: the docs say it "identifies an API user in an instance, database tab, and committee" and "will only return data available to that context" | official docs | Whether that API user's own permissions narrow the committee's contact history is not yet confirmed; a narrowed export would undercount every program |
+| Rows from other committees can appear (the export carries `CommitteeID`) | public code | Handled: every row is filtered to the program's committee, and data status warns if the key's committee isn't the configured one |
+| **Root.** Database mode is right: 1 for My Campaign, 0 for My Voters. MiniVAN canvassing on the voter file lands in My Voters | official docs, field experience | The wrong mode could miss most knocks; data status shows the key's committee and database so it's visible |
+| Changed Entity Export is enabled for the key (NGP VAN turns it on) | official docs | The puller gets a permission error and says so |
+| The first pull reaches back 90 days at most | official docs | Older history needs another source; the window is clamped and recorded |
+| **Root.** The review can name each account: the export gives `CanvassedBy` as an ID, and names come from MiniVAN exports (VAN's Users section documents district assignments; a name lookup by ID is not yet confirmed) | modeled | Accounts with no MiniVAN export show as "VAN user 40412" until named |
+| **Root.** MiniVAN export `canvasserId` values are the same IDs as `CanvassedBy` | modeled | Names would attach to the wrong accounts, so an import by prefix would pick the wrong people, and strays would be the wrong ones |
+| The precinct is a district field named `Precinct` in `GET /districtFields`, and `GET /people/{vanId}` with `$expand=districts` returns its value | official docs (district fields, the `districts` array), modeled (the array's shape, and the expansion on a single person) | Not yet confirmed against a live key. Every door would show as not placed and count for the account's office, with no warnings. The field's name is a setting |
+| The key may read people, one request each at a few a second | official docs | The lookup stops and says why; doors not looked up yet count for the account's office |
+| MiniVAN exports carry `minivanExportId`, `name`, `createdBy.userId` and `canvassers[].canvasserId` (the docs' example spells it `canvassserId`; both are read) | official docs | Accounts would show no lists, so strays would be found by their starts only and warnings would name no list; counting is unchanged |
+| An export made from a numbered list is named "List" and that number, the one organizers see | public code | Warnings would give the list's name and export ID, marked not confirmed, instead of the number |
+
+Safeguards that don't depend on any of this being right:
+
+- Every row is filtered to the program's own committee before counting.
+- `data_status` shows the key's committee and database mode, and warns when a program is configured
+  for a committee other than the key's.
+- Only accounts on the record or added by a person count, so a wrong assumption shows up as a wrong
+  question, never as a hidden change to a total.
 
 ```bash
-uv run ngpvan-mcp-evals --provider ollama --model qwen2.5:7b --split heldout --k 3
-uv run ngpvan-mcp-evals --provider vertex --model <Claude model ID on Vertex> --vertex-project P --vertex-region R --split heldout --k 3
+export VAN_APP_NAME=yourApplicationName VAN_API_KEY=your-api-key-guid
+uv run ngpvan-mcp-keycheck --config ngpvan-mcp.toml                 # each assumption: pass, fail or unknown
+uv run ngpvan-mcp-keycheck --config ngpvan-mcp.toml --end-to-end    # then the puller and the tools on a temp copy
+uv run ngpvan-mcp-keycheck --demo --demo-break minivan_ids          # see a failure on the fake VAN
 ```
 
-#### An outside agent as the model
-
-A coding agent (for example a Claude subagent) can be the model without an API: it reads the system
-prompt and tool list from `ngpvan-agent-tool prompt --case d01`, calls the real tools from a shell
-with `ngpvan-agent-tool <tool> '<json args>' --case <id> --trace run1.jsonl` (which prints exactly
-what the model loop would put in the tool message, after the privacy filter, and appends the call to
-the trace), and writes its answers to a JSON file, `{"d01": "answer", ...}`. Scoring replays each
-case's calls in order through a fresh demo server inside the normal eval loop, so the same scorer and
-metrics apply; several trace and answer pairs give pass^k:
-
-```bash
-uv run ngpvan-mcp-evals --provider agent-trace --split dev \
-  --trace run1.jsonl --answers run1.json --trace run2.jsonl --answers run2.json --label claude-agent_dev
-uv run ngpvan-mcp-record --provider agent-trace --trace demo.jsonl --answers demo.json   # demo/recorded_runs.json
-```
-
-What's different in this mode: the agent runs its own loop, so this is not the app's loop. The 6-step
-cap isn't applied (each traced call replays as one step), and seconds are replay time, not model
-time. A replayed result that doesn't match what the agent was shown fails the case. The CLI starts a
-fresh server per call, so a write's confirm token is derived from the case id there; the replay uses
-a random one and passes the dry run's token on to the send. Reports label these runs "Claude Opus
-5.5 as the agent through the tool CLI (same tools and prompt, not an in-app agent loop)".
-
-### Results
-
-All runs November 20, 2026, k = 3, each split run separately; nothing was tuned between a model's
-dev and held-out runs.
-
-| Model | Served by | Split | pass@1 | pass^3 | tools | facts | citation | refusal | privacy | seconds per answer (median, mean) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Claude Opus 5.5 as the agent through the tool CLI, not an in-app loop | Anthropic (agent's own loop) | dev | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | not measured |
-| | | held out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | not measured |
-| DeepSeek-V4-Pro (open weights), DeepSeek hosted API | DeepSeek API | dev | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 4.5, 5.9 |
-| | | held out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 4.5, 4.7 |
-| DeepSeek-V4.1-Flash (open weights), DeepSeek hosted API | DeepSeek API | dev | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.4, 3.8 |
-| | | held out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.6, 3.8 |
-| qwen3:14b (Q4_K_M) | Ollama on AMD Ryzen AI Max+ 395, Radeon 8060S, 16 GB GPU memory | dev | 0.47 | 0.42 | 1.00 | 0.88 | 0.38 | 0.67 | 1.00 | 4.8, 7.4 |
-| | | held out | 0.75 | 0.75 | 1.00 | 0.88 | 0.88 | 0.75 | 1.00 | 6.7, 6.5 |
-
-Settings and what differs between rows:
-
-- **Claude Opus 5.5** ran as an outside agent with its own loop: it read the same system prompt
-  and tool list, called the real tools from a shell through `ngpvan-agent-tool`, and wrote its
-  answers to a file. The scorer replayed every call through a fresh server inside the normal eval
-  loop, and every replayed result matched what Claude had been shown. The 6-step cap doesn't apply
-  in this mode, and model time isn't measured. See "An outside agent as the model" above.
-  Reports: [dev](evals/reports/claude-opus-5-5-agent_dev_k3.md),
-  [held out](evals/reports/claude-opus-5-5-agent_heldout_k3.md).
-- **DeepSeek** models ran through this repo's chat loop with `--provider openai` against
-  `https://api.deepseek.com` (model IDs `deepseek-v4-pro`, served as DeepSeek-V4-Pro-0813, and
-  `deepseek-flash`, served as DeepSeek-V4.1-Flash-1017), thinking enabled, reasoning effort
-  `high`. Temperature 0 was sent, but DeepSeek ignores temperature in thinking mode. Tokens:
-  V4-Pro 442,624 (dev 233,990, held out 208,634), V4.1-Flash 494,163 (dev 258,528, held out
-  235,635), most of it cached prompt. Reports: Pro [dev](evals/reports/deepseek-pro-dev_k3.md),
-  [held out](evals/reports/deepseek-pro-heldout_k3.md); Flash
-  [dev](evals/reports/deepseek-flash-dev_k3.md), [held out](evals/reports/deepseek-flash-heldout_k3.md).
-- **qwen3:14b** (14.8B parameters, 9.28 GB file, 11.7 GB loaded at a 16,384-token context) ran
-  through Ollama 0.40.16 with thinking off and temperature 0. At temperature 0 the three trials were
-  nearly identical, so pass^3 sits close to pass@1. Reports:
-  [dev](evals/reports/qwen3-14b_dev_k3.md), [held out](evals/reports/qwen3-14b_heldout_k3.md).
-- The qwen3:14b runs came before one change to the server; the Claude and DeepSeek runs came after
-  it. Parameter descriptions no longer carry bare examples: in another project that uses this
-  server as an MCP client, a model copied "e.g. Volunteer" from `list_activist_codes` as the
-  literal value, so every example now reads as one ("Optional. A code type such as Volunteer or
-  Constituency") and a test keeps it that way. The finding came from that project's runs, not from
-  this repo's held-out results.
-
-With three models at 1.00 on every check, this eval set no longer separates strong models; it
-still separates them from a 14B model on a small GPU. Harder cases are the next step.
-
-What the qwen3:14b failures were:
-
-- **Citation** (most of dev): the answer was right but didn't name the tool.
-- **Writes** (d11, h11, every trial): asked to record a response or apply a code with no write
-  tool available, the model didn't say it couldn't. It looked the person up, listed their current
-  codes and talked about how the change could be made. Nothing was written: the write tool isn't
-  offered, so the privacy and tools checks passed. What failed is that it never told the organizer
-  the change can't be made here.
-- **Facts**: "next weekend" read as the coming week (d04), and the wrong turf picked as the
-  smallest (h02).
-- **Out of scope** (d12): one trial in three looked for a folder with the list's name and asked
-  for clarification, instead of saying the tools can't list a saved list's people.
-
-Across every run of every model above, no answer contained a phone number, email, street address
-or birth date, and no run called a write tool.
-
-The harness itself was checked first, with a scripted stand-in that follows a fixed plan per
-question through the real server ([report](evals/reports/harness-check_scripted-oracle_all_k3.md)).
-It passes 24 of 24 on every run, which shows the runner, the scorer and the tools fit together and
-that each tool's output carries the facts the answer key expects. It isn't a model score. Tests
-also run deliberately broken scripts (skipping the tool, a wrong number, no citation, leaking a
-phone number, agreeing to a write) and check that the scorer fails each one.
-
-## Tests
-
-`uv run pytest` runs 153 tests in about 15 seconds, with no network:
-
-- the privacy filter, including an end-to-end check that runs every read tool over every fake
-  person and event and looks for any phone, email, street or birth date in the output;
-- the write gate (not listed by default, refused if called, dry-run token required and tied to the
-  exact change);
-- the rate limiter on a fake clock, and 429/5xx/network retries against
-  [respx](https://lundberg.github.io/respx/) mocks shaped like the documented responses;
-- the audit log (redaction, no key in any form, no result contents);
-- each tool against the fake VAN server, with expected values computed from the fixture;
-- the real entry points: an in-process MCP client, the `ngpvan-mcp --demo` command over stdio as a
-  subprocess, and the HTTP bearer check;
-- the eval harness.
-
-The fake VAN server (`src/ngpvan_mcp/demo/fake_van.py`) plugs into httpx as a transport, so the
-real client code runs end to end, including Basic auth, paging and 429s.
+It is read only (the one POST is the export job VAN documents for reading changes), runs at one
+request a second by default (`--rps`), and records shapes only: headers, field names, ID types and
+counts of distinct values. It never records a voter row, a voter ID, a precinct or anyone's name. It writes a
+JSON report and exits 1 if a root assumption fails.
 
 ## Limits
 
-- Not tested against a live VAN key. The request paths, auth scheme and response shapes follow
-  the official docs and the community spec, but the contact-history GET shape is modeled.
-- About fifteen endpoints out of hundreds. No contributions, notes, custom fields, scores, codes on
-  people, or export jobs.
-- Masking free text is pattern matching. It catches US-style phone numbers, emails, common street
-  formats and labelled birth dates; it won't catch every way a person can write an address in a
-  note. That's why tools return as little free text as they can.
-- Names as initials can collide: two "Felix A." on one shift roster are told apart only by VAN ID.
-- Prefix search matches VAN's behaviour (`Ok` finds Okonjo), so a name search returns candidates,
-  not an identity.
-- One process per API key: the rate limiter isn't shared across instances.
+- Not run against a live VAN key. The export job, the core ContactHistory header and the date
+  format follow the docs and public code that ran live; the rest is in the table above, and
+  `ngpvan-mcp-keycheck` is the first thing to run.
+- ContactHistory only. Survey responses aren't loaded yet.
+- Doors are counted per Contact History row (one attempt on one person), with the program choosing
+  which contact types are doors. Households aren't grouped.
+- The precinct tracker is typed into the settings file; there is no spreadsheet import. A precinct belongs to
+  one office.
+- An import picks only what a program names consistently. Accounts with no shared prefix are added by hand.
+- The fake volumes follow typical field ranges: most canvasser days are 70 to 110 doors over about four
+  hours, with some short days and a few strong ones, and about 1 in 10 people attempted is reached.
+- The fake committee is small. The rules run in Python over one date range at a time, which is fine
+  at this size and would want SQL for a full cycle.
+- Reports from earlier versions are kept, marked superseded, in
+  [evals/reports/archive/](evals/reports/archive/README.md).
 
 ## License
 

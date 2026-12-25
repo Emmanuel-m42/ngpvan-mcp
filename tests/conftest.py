@@ -1,50 +1,102 @@
 from __future__ import annotations
 
-import copy
 import json
+import os
+import shutil
+import signal
+import tempfile
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from ngpvan_mcp.audit import AuditLog
 from ngpvan_mcp.client import VanClient
 from ngpvan_mcp.config import Config
-from ngpvan_mcp.demo.fake_van import DEMO_API_KEY, DEMO_APP_NAME, FakeVan, load_demo_data
+from ngpvan_mcp.demo import build
+from ngpvan_mcp.demo.build import demo_programs, demo_store_path
+from ngpvan_mcp.demo.fake_van import DEMO_API_KEY, DEMO_APP_NAME, FakeVan
 from ngpvan_mcp.ratelimit import TokenBucket
 from ngpvan_mcp.secrets import ApiKey
 from ngpvan_mcp.server import build_server
+from ngpvan_mcp.store import Store
 from ngpvan_mcp.tools import Toolbox
+
+
+RUN = pytest.StashKey[Path]()
+
+
+def pytest_configure(config):
+    """Everything a run puts on disk goes in one folder: pytest's own, the demo copies, and those of any server a test
+    starts, which gets the same TMPDIR. It goes away when the run ends, however it ends."""
+    config.stash[RUN] = Path(tempfile.mkdtemp(prefix="ngpvan-mcp-tests-"))
+    os.environ["TMPDIR"] = tempfile.tempdir = str(config.stash[RUN])
+
+    def stop(*_: object) -> None:
+        raise KeyboardInterrupt        # pytest then ends the run in order
+
+    signal.signal(signal.SIGTERM, stop)
+
+
+def pytest_unconfigure(config):
+    folder = config.stash.get(RUN, None)
+    if folder is not None:
+        build.clean_up()
+        shutil.rmtree(folder, ignore_errors=True)      # the exact folder made above, and nothing else
+
+
+@pytest.fixture(autouse=True)
+def drop_demo_copies():
+    """A test's own demo copies go when it ends; the templates, and a copy a whole file shares, stay for the next."""
+    before = build.folders()
+    yield
+    for folder in build.folders() - before:
+        if "-template-" not in folder.name:
+            build.drop(folder)
 
 
 async def no_sleep(_: float) -> None:
     return None
 
 
-@pytest.fixture
-def demo_data() -> dict[str, Any]:
-    # A private copy per test, so no test can change another's data.
-    return copy.deepcopy(load_demo_data())
-
-
-@pytest.fixture
-def fake(demo_data) -> FakeVan:
-    return FakeVan(demo_data)
-
-
 def make_van(fake: FakeVan) -> VanClient:
-    return VanClient(
-        app_name=DEMO_APP_NAME,
-        api_key=ApiKey(DEMO_API_KEY),
-        transport=fake.transport(),
-        bucket=TokenBucket(1000, 1000, sleep=no_sleep),
-        sleep=no_sleep,
-    )
+    return VanClient(app_name=DEMO_APP_NAME, api_key=ApiKey(DEMO_API_KEY), transport=fake.transport(),
+                     bucket=TokenBucket(1000, 1000, sleep=no_sleep), sleep=no_sleep)
+
+
+def make_download(fake: FakeVan) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=fake.file_transport())
+
+
+@pytest.fixture(autouse=True)
+def no_model_key(monkeypatch):
+    # The review page's chat calls a hosted model when it has a key; tests use the scripted stand in.
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
 
 
 @pytest.fixture
-def van(fake) -> VanClient:
-    return make_van(fake)
+def programs():
+    return demo_programs()
+
+
+@pytest.fixture
+def demo_db() -> Path:
+    # A private copy per test, built by the real puller from the fake VAN, so no test changes another's data.
+    return demo_store_path()
+
+
+@pytest.fixture
+def curated_db() -> Path:
+    # After the first review pass (riverbend.CURATED), applied through the real decision code.
+    return demo_store_path("curated")
+
+
+@pytest.fixture
+def store(demo_db) -> Store:
+    s = Store(demo_db, read_only=True)
+    yield s
+    s.close()
 
 
 @pytest.fixture
@@ -53,8 +105,15 @@ def config() -> Config:
 
 
 @pytest.fixture
-def tb(van, config) -> Toolbox:
-    return Toolbox(van=van, config=config)
+def tb(store, programs, config) -> Toolbox:
+    return Toolbox(store=store, programs=programs, config=config)
+
+
+@pytest.fixture
+def ctb(curated_db, programs, config) -> Toolbox:
+    s = Store(curated_db, read_only=True)
+    yield Toolbox(store=s, programs=programs, config=config)
+    s.close()
 
 
 @pytest.fixture
@@ -63,12 +122,18 @@ def audit_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def server_factory(fake, audit_path):
+def server_factory(demo_db, programs, audit_path):
+    opened: list[Store] = []
+
     def build(config: Config | None = None):
         cfg = config or Config(audit_log=None)
-        return build_server(cfg, make_van(fake), AuditLog(audit_path))
+        s = Store(demo_db, read_only=not cfg.write_enabled("record_roster_decision"))
+        opened.append(s)
+        return build_server(cfg, s, programs, AuditLog(audit_path))
 
-    return build
+    yield build
+    for s in opened:
+        s.close()
 
 
 def read_audit(path: Path) -> list[dict[str, Any]]:

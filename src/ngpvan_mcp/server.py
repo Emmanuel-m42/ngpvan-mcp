@@ -1,9 +1,10 @@
 """The MCP server: tool registration and the guard every call goes through.
 
-`guarded()` is the one path from the model to VAN. For each call it:
-checks the tool is allowed, runs it, turns failures into short errors the
-model can act on, scrubs personal data from the result, caps its size and
-writes one audit line.
+The server answers from the local database the puller fills; it never calls
+VAN while a person waits. `guarded()` is the one path from the model to
+the data. For each call it checks the tool is allowed, runs it, turns
+failures into short errors the model can act on, scrubs personal data from
+the result, caps its size and writes one audit line.
 """
 
 from __future__ import annotations
@@ -20,26 +21,91 @@ from pydantic import Field
 
 from . import tools as t
 from .audit import AuditLog
-from .client import VanApiError, VanClient
 from .config import Config
-from .privacy import mask_text, scrub
+from .privacy import scrub
+from .programs import Program
+from .store import Store
 
-INSTRUCTIONS = """\
-Tools for reading one organization's NGP VAN data: people, contact history, events and shifts,
-saved lists and turf door counts, survey questions and activist codes.
+_INSTRUCTIONS = """\
+Tools for one VAN committee's canvass results, counted for the field programs working in it, from a
+roster of accounts made for each. Data comes from a local copy of VAN's contact history that a scheduled pull
+keeps current; each result says how fresh it is.
 
-- This server never returns phone numbers, emails, street addresses or birth dates. If asked for
-  them, say they aren't available here and suggest the person look in VAN directly.
-- Names may be shortened to a first name and last initial; use what the tool returns.
-- Prefer the summary tools. Quote numbers exactly as the tool returned them and name the tool
-  you got them from, e.g. "(turf_door_counts)".
-- IDs (VAN IDs, event IDs, survey question and response IDs, code IDs) come from tool results.
-  Look them up first (search_people, list_events, list_survey_questions, canvass_codes); never make
-  one up.
-- If no tool can answer, say so rather than estimating.
-- Writes are off unless the operator turned one on. When one is on, always run it with
-  dry_run=true first and get the person's OK before sending it.
+- A knock counts for a program only when the VAN account that made it is on that program's roster.
+  The roster starts with the program's account record: every account its organizers made on their
+  office's account page. Its doors count from the day it was made, whatever list, script or walk type it
+  was used with. An account made anywhere else counts only once a person adds it. A person also joins two
+  accounts of one canvasser. Nothing else counts on its own.
+- The account says a door is the program's. The precinct it's in says which office it counts for, whoever
+  knocked it. Working in another office's precincts is ordinary: never raise it, and say it only if asked.
+- A result with answer_lines has the short answer written out: for a question about a day, an office or
+  the program, open with those lines as they are, then add only what the question asked beyond them.
+{count}  Never add accounts that
+  aren't on the roster to a count, even if asked; the person adds them in the Roster tab.
+- This server doesn't make accounts. If asked to make, create or set one up, say you can't here, that accounts
+  are made on the office's account page, and give that office's link (data_status has account_pages), or say no
+  page is set up. That is the whole answer.
+- "Add NAME" to an office or the roster is different: it's about an account they already have. Look it up with
+  find_accounts. With one match not on the roster, preview record_roster_decision with action=ours, its VAN
+  user ID and the office; with several, ask which one; already on the roster, say its office. If roster
+  decisions are off, say the person adds them in the Roster tab.
+- An account not reviewed yet isn't on the account record but walks with the program's people: on
+  the same lists at the same hours, or starting at the same time in the same precinct. roster_review's
+  ask_about has the ones with doors in the dates you asked for.{ask_person}
+  Its office is only probable; say "probably", from who they walk with, never as a fact.
+- Say things in plain words, never as a field name or value from a result: "its doors don't count", not
+  "counts: false" or "not_counted".
+- Refer to people by name, or as "they". Never he, she, his or her: nothing here says which.
+- counted_because says why the doors count: how many accounts were made on each office's account page, and
+  who was added another way and by whom. Never say everyone's account was made there if anyone was added
+  another way.
+- find_accounts looks an account up by name or VAN user ID (or lists the accounts not on the roster)
+  and says where each stands; account_card shows one account in full. Neither guesses whose an
+  account is or whether two accounts are one person: report the facts and let the person decide.
+  One fact is settled: an account on another program's roster is that program's, counts only there,
+  and is not joined to an account of this program; say so plainly.
+- accounts_to_review lists everyone to ask about, with the evidence. It never adds anything: a person
+  decides each one. Everyone else in the committee is somebody else's; don't suggest them.
+- A door in a precinct on no office's list is out of target precinct. It is in no count: not the program's, any
+  office's, a goal's or a pace. A result's precincts block says how many, by whom, and has a warning for each list
+  and day.{warn} Never guess why it happened or say whose fault it was: nothing here knows. There is nothing to
+  record about them; when the precinct is added to an office's list in the settings, its doors count, past ones
+  included. unplaced means VAN has no precinct for the voter: it counts for the account's office; never guess one.
+- If the question doesn't say which program and the tool says there is more than one, ask which one.
+  Never add programs together, and never present the committee total as a program's count. If you
+  give the committee total, label it as the whole committee.
+- If a result has roster_not_set_up, there is no count: say first that the program's roster isn't
+  set up yet, give no number for the program, and offer its standard_setup in one line, as its
+  next_step says. If a result has say_first, say that briefly before the number.
+{cite}- This server has no voter names, phone numbers, emails or addresses. If asked for them, say so.
+- Roster decisions are off unless the operator turned them on. When on, they change this server's
+  roster only (never VAN): always run with dry_run=true first, then stop, say what would change and ask.
+  Asking for the change isn't the OK: the person gives it after seeing the preview, in their next message.
 """
+CITE = """- Quote numbers exactly as the tool returned them and name the tool you used, such as
+  "(program_results)".
+"""
+# The review page's chat lists the tools each answer called, so there the answer doesn't name them.
+NO_CITE = """- Quote numbers exactly as the tool returned them. Don't name the tools in the answer; the page
+  already shows which ones you called.
+"""
+# With no page around the answer, the answer itself has to say what it covers and ask what needs a person.
+ALONE = {
+    "count": """- Whenever you give a count, answer_lines included, add that it covers the roster's accounts only. If accounts are not
+  reviewed yet (answer_lines says so, and each result's roster_review has the number), say how many, as "not reviewed yet".
+""",
+    "ask_person": " Give the why sentence, then the ask.",
+    "warn": " After the count, give each warning's what and do, as they are.",
+}
+# The chat page prints whose accounts count, the warnings, and a card with buttons for each question, under the answer.
+WITH_CARDS = {
+    "count": """- The page prints under your answer which accounts count and why, so don't add that to a count.
+""",
+    "ask_person": " The page asks\n  about each on a card under your answer, so don't ask or retell it.",
+    "warn": " The page prints each warning under your answer, so don't\n  retell them after a count.",
+}
+INSTRUCTIONS = _INSTRUCTIONS.format(cite=CITE, **ALONE)
+CHAT_INSTRUCTIONS = _INSTRUCTIONS.format(cite=NO_CITE, **WITH_CARDS)
 
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
@@ -101,13 +167,10 @@ class Guard:
         self, name: str, args: dict[str, Any], fn: Callable[..., Awaitable[dict[str, Any]]]
     ) -> dict[str, Any]:
         started = time.monotonic()
-        stats = self.tb.van.stats
-        req0, retry0 = stats.requests, stats.retries
         limits = self.tb.config.limits
 
         async def log(status: str, **extra: Any) -> None:
-            await self.audit.record(tool=name, args=args, status=status, started=started,
-                                    van_requests=stats.requests - req0, retries=stats.retries - retry0, **extra)
+            await self.audit.record(tool=name, args=args, status=status, started=started, **extra)
 
         try:
             raw = await fn(self.tb, **args)
@@ -117,9 +180,6 @@ class Guard:
         except t.ToolInputError as exc:
             await log("error", error_kind="bad_input", error=str(exc))
             raise ToolError(str(exc)) from None
-        except VanApiError as exc:
-            await log("error", error_kind=exc.kind, error=exc.text)
-            raise ToolError(_friendly(exc)) from None
         except Exception as exc:
             await log("error", error_kind="internal", error=type(exc).__name__)
             raise ToolError("the server hit an unexpected error; the audit log has the details") from None
@@ -128,155 +188,136 @@ class Guard:
         return result
 
 
-def _friendly(exc: VanApiError) -> str:
-    hints = {
-        "not_found": "VAN has no record with that id in this committee and database.",
-        "forbidden": "This API key isn't allowed to do that in VAN.",
-        "unauthorized": "VAN rejected the credentials. Check VAN_APP_NAME, VAN_API_KEY and the database mode.",
-        "rate_limited": "VAN is rate limiting this API key. Try again in a minute.",
-        "server_error": "VAN returned a server error. Try again later.",
-    }
-    detail = mask_text(exc.text)[:200]
-    return f"{hints.get(exc.kind, 'VAN refused the request.')} ({exc.status} {exc.code}: {detail})"
+Day = Annotated[str, Field(description="A date in YYYY-MM-DD form")]
+EndDay = Annotated[str | None, Field(description="Last day to include, YYYY-MM-DD. Leave it out for one day")]
+ProgramName = Annotated[str | None, Field(description="Optional. A program name from data_status. Leave it out "
+                                                      "only if the server has one program or an office is given")]
+Office = Annotated[str | None, Field(description="Optional. An office name, such as Eastside; it implies the program")]
 
 
-VanId = Annotated[int, Field(description="The person's VAN ID, from search_people. Never guess one.", gt=0)]
-Date = Annotated[str, Field(description="A date in YYYY-MM-DD form")]
-
-
-def build_server(config: Config, van: VanClient, audit: AuditLog | None = None) -> MCPServer:
-    tb = t.Toolbox(van=van, config=config)
+def build_server(config: Config, store: Store, programs: list[Program] | None = None,
+                 audit: AuditLog | None = None) -> MCPServer:
+    tb = t.Toolbox(store=store, programs=list(programs if programs is not None else config.programs), config=config)
     guard = Guard(tb, audit or AuditLog(config.audit_log))
-    mcp = MCPServer(name="ngpvan-mcp", instructions=INSTRUCTIONS, version="0.1.0")
+    mcp = MCPServer(name="ngpvan-mcp", instructions=INSTRUCTIONS, version="0.3.0")
 
     @mcp.tool(annotations=READ)
-    async def check_connection() -> dict[str, Any]:
-        """Which VAN committee and database this server is connected to, and which write tools are on."""
-        return await guard("check_connection", {}, t.check_connection)
+    async def data_status() -> dict[str, Any]:
+        """The committee, the programs this server tracks with their offices, how far each program's roster
+        review has got (accounts seen, ours, not ours, not yet reviewed), how fresh the data is, and the rules."""
+        return await guard("data_status", {}, t.data_status)
 
     @mcp.tool(annotations=READ)
-    async def search_people(
-        first_name: Annotated[str | None, Field(description="First name or its start")] = None,
-        last_name: Annotated[str | None, Field(description="Last name or its start")] = None,
-        city: Annotated[str | None, Field(description="City of the home address")] = None,
-        zip_code: Annotated[str | None, Field(description="5-digit ZIP of the home address")] = None,
-        limit: Annotated[int, Field(ge=1, le=25)] = 10,
+    async def program_results(
+        start_date: Day,
+        end_date: EndDay = None,
+        program: ProgramName = None,
+        office: Office = None,
+        group_by: Annotated[str, Field(description="none, office, person or day")] = "none",
     ) -> dict[str, Any]:
-        """Find people by name, city or ZIP. Returns VAN IDs, names and cities, plus the total match count.
-        Searching by phone number or email is not offered."""
-        args = {"first_name": first_name, "last_name": last_name, "city": city, "zip_code": zip_code, "limit": limit}
-        return await guard("search_people", args, t.search_people)
+        """Doors, contacts and contact rate by a program's confirmed roster accounts over a date range,
+        optionally by office, person or day. A door counts for the office whose precinct it's in. Says what wasn't
+        counted (doors out of target precinct, accounts not yet reviewed, not ours, another program's), what was left out (rolled back, training days), how many accounts in the committee
+        are not yet reviewed, and the whole committee's total as context."""
+        args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office,
+                "group_by": group_by}
+        return await guard("program_results", args, t.program_results)
 
     @mcp.tool(annotations=READ)
-    async def get_person(van_id: VanId) -> dict[str, Any]:
-        """One person's name, city and what contact info is on file (yes/no and SMS opt-in), never the values."""
-        return await guard("get_person", {"van_id": van_id}, t.get_person)
-
-    @mcp.tool(annotations=READ)
-    async def person_activist_codes(van_id: VanId) -> dict[str, Any]:
-        """The activist codes applied to one person, with dates."""
-        return await guard("person_activist_codes", {"van_id": van_id}, t.person_activist_codes)
-
-    @mcp.tool(annotations=READ)
-    async def person_signups(van_id: VanId) -> dict[str, Any]:
-        """Every event shift one person has signed up for, with role and status."""
-        return await guard("person_signups", {"van_id": van_id}, t.person_signups)
-
-    @mcp.tool(annotations=READ)
-    async def contact_history_summary(
-        van_ids: Annotated[list[int], Field(description="VAN IDs from search_people, up to 25", min_length=1)],
-        since: Annotated[str | None, Field(description="Only count attempts on or after this date")] = None,
+    async def goal_progress(
+        start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
     ) -> dict[str, Any]:
-        """Counts of contact attempts for up to 25 people: by contact type (phone, walk, text), by result
-        (canvassed, not home, refused...) and survey responses recorded."""
-        return await guard("contact_history_summary", {"van_ids": van_ids, "since": since}, t.contact_history_summary)
+        """Doors by confirmed roster accounts against the program's door goals, by office and day, with totals."""
+        args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office}
+        return await guard("goal_progress", args, t.goal_progress)
 
     @mcp.tool(annotations=READ)
-    async def list_events(
-        start_date: Date,
-        end_date: Annotated[str | None, Field(description="Last day to include. Leave it out and only start_date "
-                                                          "is searched, so set it for a week or a weekend")] = None,
-        event_type: Annotated[str | None, Field(description="Optional. An event type name such as Canvass or "
-                                                            "Phone Bank; leave it out for all types")] = None,
+    async def canvasser_pace(
+        start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
     ) -> dict[str, Any]:
-        """Events starting between two dates (inclusive), with their shifts and locations."""
-        args = {"start_date": start_date, "end_date": end_date, "event_type": event_type}
-        return await guard("list_events", args, t.list_events)
+        """Each roster person's counted doors per day worked (all their confirmed accounts together) against
+        the program's pace target: who is behind, who is on pace, and roster people with no knocks."""
+        args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office}
+        return await guard("canvasser_pace", args, t.canvasser_pace)
 
     @mcp.tool(annotations=READ)
-    async def event_signups_summary(
-        event_id: Annotated[int, Field(description="The event's ID from list_events", gt=0)],
-        shift: Annotated[str | None, Field(description="Optional. A shift name or shift ID from the event's "
-                                                       "shift list; leave it out for every shift")] = None,
-        include_roster: bool = True,
+    async def roster(program: ProgramName = None, office: Office = None) -> dict[str, Any]:
+        """The program's roster as a person decided it: each person with their office, role and VAN accounts
+        (first and last day, doors), people with no account yet, and how far the review has got."""
+        return await guard("roster", {"program": program, "office": office}, t.roster)
+
+    @mcp.tool(annotations=READ)
+    async def find_accounts(
+        name: Annotated[str | None, Field(description="A name as the person wrote it, or a VAN user ID")] = None,
+        program: ProgramName = None,
+        not_on_roster: Annotated[bool, Field(description="Only accounts with doors that aren't on the "
+                                                         "roster")] = False,
+        limit: Annotated[int, Field(description="Most accounts to return, 1 to 40")] = 12,
     ) -> dict[str, Any]:
-        """Who is signed up for an event or one of its shifts: counts by status, how many are committed,
-        and the roster (names as the privacy policy allows, role, status)."""
-        args = {"event_id": event_id, "shift": shift, "include_roster": include_roster}
-        return await guard("event_signups_summary", args, t.event_signups_summary)
+        """Accounts in the committee by name or VAN user ID, or the accounts with doors that aren't on the
+        roster, most doors first: each with its days and doors, whether it counts, where it stands (on the
+        roster, picked by the rule, another program's, not reviewed yet) and who made the lists it was sent.
+        Facts only; nothing here guesses whose an account is."""
+        return await guard("find_accounts", {"name": name, "program": program, "not_on_roster": not_on_roster,
+                                             "limit": limit}, t.find_accounts)
 
     @mcp.tool(annotations=READ)
-    async def list_folders() -> dict[str, Any]:
-        """The saved-list folders this API key can see."""
-        return await guard("list_folders", {}, t.list_folders)
-
-    @mcp.tool(annotations=READ)
-    async def turf_door_counts(
-        folder_id: Annotated[int | None, Field(description="Folder ID from list_folders")] = None,
-        folder_name: Annotated[str | None, Field(description="Optional. Any part of a folder's name, such as an office name")] = None,
+    async def accounts_to_review(
+        program: ProgramName = None,
+        office: Annotated[str | None, Field(description="Only accounts whose lists point to this office")] = None,
+        limit: Annotated[int, Field(description="Most accounts to show, 1 to 10")] = 5,
     ) -> dict[str, Any]:
-        """Doors and people per saved list (turf) in a folder, with folder totals. With no folder, every folder."""
-        return await guard("turf_door_counts", {"folder_id": folder_id, "folder_name": folder_name}, t.turf_door_counts)
+        """The accounts with doors nobody has reviewed yet, most doors first, each with an office guessed from its
+        lists, for the person to review. Shows them; never adds or changes anything."""
+        return await guard("accounts_to_review", {"program": program, "office": office, "limit": limit},
+                           t.accounts_to_review)
 
     @mcp.tool(annotations=READ)
-    async def list_survey_questions(
-        include_archived: bool = False,
-        name: Annotated[str | None, Field(description="Start of the question name")] = None,
+    async def account_card(
+        van_user_id: Annotated[int, Field(description="The account's VAN user ID, from another tool's result")],
+        program: ProgramName = None,
     ) -> dict[str, Any]:
-        """Survey questions with their script and possible responses."""
-        return await guard("list_survey_questions", {"include_archived": include_archived, "name": name},
-                           t.list_survey_questions)
+        """One account in full: its days and doors, how its entries were made (phone, hand entry, upload,
+        late sync, rollbacks), where it stands on the roster, the other accounts of its person, the lists it
+        was sent and who else was on them, and the decisions made about it."""
+        return await guard("account_card", {"van_user_id": van_user_id, "program": program}, t.account_card)
 
-    @mcp.tool(annotations=READ)
-    async def list_activist_codes(
-        include_archived: bool = False,
-        code_type: Annotated[str | None, Field(description="Optional. A code type such as Volunteer or "
-                                                           "Constituency; leave it out for all types")] = None,
-        name: Annotated[str | None, Field(description="Start of the code name")] = None,
-    ) -> dict[str, Any]:
-        """Activist codes available in this committee."""
-        args = {"include_archived": include_archived, "code_type": code_type, "name": name}
-        return await guard("list_activist_codes", args, t.list_activist_codes)
-
-    @mcp.tool(annotations=READ)
-    async def canvass_codes() -> dict[str, Any]:
-        """Result codes (Not Home, Refused, Wrong Number...) and contact types (Phone, Walk, SMS)."""
-        return await guard("canvass_codes", {}, t.canvass_codes)
-
-    if config.write_enabled("apply_canvass_response"):
+    if config.write_enabled("record_roster_decision"):
 
         @mcp.tool(annotations=WRITE)
-        async def apply_canvass_response(
-            van_id: VanId,
-            contact_type_id: Annotated[int, Field(description="A contact type ID from canvass_codes")],
-            survey_question_id: Annotated[int | None, Field(description="From list_survey_questions")] = None,
-            survey_response_id: Annotated[int | None, Field(description="One of that question's responses")] = None,
-            activist_code_id: Annotated[int | None, Field(description="From list_activist_codes")] = None,
-            result_code_id: Annotated[int | None, Field(description="Optional. A result code ID from "
-                                                                    "canvass_codes, for an attempt that didn't "
-                                                                    "reach the person")] = None,
-            date_canvassed: Annotated[str | None, Field(description="Defaults to today in VAN")] = None,
+        async def record_roster_decision(
+            program: Annotated[str, Field(description="The program the decision is for")],
+            action: Annotated[str, Field(description="ours, not_ours, maybe, merge, unmerge, dates, undo, or "
+                                                                "rule (import by the program prefix)")],
+            reason: Annotated[str, Field(description="Why, in a sentence")],
+            reviewer: Annotated[str, Field(description="Who decided")],
+            van_user_ids: Annotated[list[int] | None, Field(description="The account(s) the decision is "
+                                                                         "about")] = None,
+            office: Annotated[str | None, Field(description="For ours as a new person: the office they're "
+                                                             "added to")] = None,
+            role: Annotated[str, Field(description="For ours as a new person: canvasser, organizer or "
+                                                   "data_entry")] = "canvasser",
+            into_van_user_id: Annotated[int | None, Field(description="For merge: an account already ours; the "
+                                                                      "account(s) join that person")] = None,
+            person_id: Annotated[int | None, Field(description="For merge or ours: the roster person to join")] = None,
+            effective_from: Annotated[str | None, Field(description="For dates: first day that counts")] = None,
+            effective_to: Annotated[str | None, Field(description="For dates: last day that counts")] = None,
+            decision_id: Annotated[int | None, Field(description="For undo: which decision (default: the "
+                                                                 "latest)")] = None,
+            prefix: Annotated[str | None, Field(description="For rule: the program prefix, such as NSF_; every "
+                                                            "account whose name starts with it counts")] = None,
             dry_run: Annotated[bool, Field(description="Preview only. Must be true the first time.")] = True,
-            confirm_token: Annotated[str | None, Field(description="From the dry run, to send it for real")] = None,
+            confirm_token: Annotated[str | None, Field(description="From the dry run, to apply it")] = None,
         ) -> dict[str, Any]:
-            """Record one canvass result for a person: a survey response, an activist code, or a result code.
-            Always call with dry_run=true first, show the preview, and only send with the person's OK."""
-            args = {
-                "van_id": van_id, "contact_type_id": contact_type_id, "survey_question_id": survey_question_id,
-                "survey_response_id": survey_response_id, "activist_code_id": activist_code_id,
-                "result_code_id": result_code_id, "date_canvassed": date_canvassed, "dry_run": dry_run,
-                "confirm_token": confirm_token,
-            }
-            return await guard("apply_canvass_response", args, t.apply_canvass_response)
+            """Record a person's roster decision in this server's database (never in VAN): an account is ours
+            (a new person in an office, or joining a person already there), not ours, maybe; merge an account into a person; unmerge it; set the
+            dates it counts; undo a decision; or set up the roster by rule (the program prefix).
+            Always call with dry_run=true first."""
+            args = {"program": program, "action": action, "reason": reason, "reviewer": reviewer,
+                    "van_user_ids": van_user_ids, "office": office, "role": role,
+                    "into_van_user_id": into_van_user_id, "person_id": person_id,
+                    "effective_from": effective_from, "effective_to": effective_to, "decision_id": decision_id,
+                    "prefix": prefix, "dry_run": dry_run, "confirm_token": confirm_token}
+            return await guard("record_roster_decision", args, t.record_roster_decision)
 
     return mcp
