@@ -22,6 +22,7 @@ from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path, with_tracker
 from ngpvan_mcp.evals import truth as tr
 from ngpvan_mcp.review import Review, make_server
+from ngpvan_mcp.rules import list_parts
 from ngpvan_mcp.store import Store
 from ngpvan_mcp.tools import Toolbox
 
@@ -137,21 +138,21 @@ async def test_a_precinct_added_to_the_list_counts_from_then_on_past_doors_inclu
 
 async def test_one_person_on_a_list(tb):
     (w,) = (await _results(tb, "Eastside"))["precincts"]["warnings"]
-    assert w["what"] == (f"6 doors out of target precinct, knocked by Omar H. on list Eastside turf 11 (export ID {w['list_id']}, list "
-                         "number not yet confirmed), Oct 15, in precinct 511. They don't count.")
+    assert re.fullmatch(r"6 doors out of target precinct, knocked by Omar H\. on list \d{8}-\d{5} \(Eastside turf 11\), Oct 15, in "
+                        r"precinct 511\. They don't count\.", w["what"])
     assert w["do"] == f"Update the tracker to include this precinct, {DO}"
 
 
 async def test_several_people_on_one_list_are_named_with_their_numbers_once(tb):
     (w,) = (await _results(tb, "Harbor", TODAY))["precincts"]["warnings"]
-    assert w["what"].startswith("40 doors out of target precinct on list Harbor turf 1 (export ID ")
+    assert re.match(r"40 doors out of target precinct on list \d{8}-\d{5} \(Harbor turf 1\), Oct 16", w["what"])
     assert w["what"].endswith("Oct 16, in precincts 510 and 511. Knocked by Chris D. 16, Ben C. 14 and Kofi A. 10. They don't count.")
     assert w["do"] == f"Update the tracker to include these precincts, {DO}"
 
 
 async def test_a_list_mostly_out_of_target_leads_with_the_list_by_the_number_van_shows(tb):
     (w,) = (await _results(tb, "Harbor"))["precincts"]["warnings"]
-    assert w["what"] == ("Most of list 35536745-88712 is out of target precinct: 120 of 187 doors, Oct 15, in precincts 510 and 511. "
+    assert w["what"] == ("Most of list 35536745-88712 (Harbor turf 12) is out of target precinct: 120 of 187 doors, Oct 15, in precincts 510 and 511. "
                          "Knocked by Theo B. 62 and Wren O. 58. They don't count.")
 
 
@@ -175,13 +176,25 @@ def test_the_words_fit_one_door_no_list_and_several_lists():
         "511. They don't count.")
     assert _warn(doors=61, of_doors_knocked_on_it=84, most_of_the_list=True) == (
         "Most of list 1-2 is out of target precinct: 61 of 84 doors, Oct 15, in precinct 511. Knocked by Omar. They don't count.")
-    assert pc.list_words(None, 7) == "list (export ID 7, list number not yet confirmed)"
+
+
+@pytest.mark.parametrize("name,words", [
+    ("List 35536745-88712 (Eastside turf 11)", "list 35536745-88712 (Eastside turf 11)"),
+    ("List 35536745-88712", "list 35536745-88712"), ("Eastside turf 11 35536745-88712", "list 35536745-88712 (Eastside turf 11)"),
+    ("Eastside turf 11", "list Eastside turf 11"), ("Turf 10-12", "list Turf 10-12"), (None, "a list with no name")])
+def test_a_list_is_its_number_and_name_and_never_the_exports_own_id(name, words):
+    assert pc.list_words(name) == words
+
+
+def test_every_demo_list_has_its_own_number_in_vans_form():
+    names = [e["name"] for e in rb.committee_data()["minivanExports"]]
+    assert all(re.fullmatch(r"List \d{8}-\d{5} \(.+\)", x) for x in names) and len({x.split()[1] for x in names}) == len(names)
 
 
 async def test_someone_sent_two_lists_isnt_laid_to_either(store, tb):
     with store.tx() as db:
         db.execute("INSERT INTO minivan_canvassers (export_id, van_user_id) SELECT max(export_id), ? FROM minivan_exports WHERE "
-                   "name = 'Eastside turf 10' AND substr(date_created, 1, 10) = ?", (OMAR, DAY))
+                   "name LIKE '%(Eastside turf 10)' AND substr(date_created, 1, 10) = ?", (OMAR, DAY))
     (w,) = (await _results(tb, "Eastside"))["precincts"]["warnings"]
     assert w["list_id"] is None and "who was sent 2 lists that day" in w["what"]
 
@@ -241,11 +254,12 @@ def test_the_tracker_in_the_settings():
 
 
 def test_each_list_belongs_to_the_office_its_doors_are_in(store, programs):
-    own = pc.list_offices(store, programs[0], DAY)
-    assert {n: o for n, o in own.values() if "turf" in n} == {
+    own = {e: (list_parts(n)[1], o) for e, (n, o) in pc.list_offices(store, programs[0], DAY).items()}
+    assert {n: o for n, o in own.values() if "turf" in n and o} == {
         f"{o} turf {10 + i}": o for o, k in (("Northside", 2), ("Eastside", 2), ("Harbor", 2)) for i in range(k)}
-    assert "List 35536745-88712" in {n for n, o in own.values() if o is None}       # mostly on no office's list
-    assert all(o is None for n, o in own.values() if n.startswith(("Lakeline", "RCF")))
+    assert "Harbor turf 12" in {n for n, o in own.values() if o is None}       # mostly on no office's list
+    others = [o for n, o in own.values() if n.startswith(("Lakeline", "RCF"))]
+    assert len(others) > 3 and not any(others)
 
 
 def test_the_import_guesses_an_office_from_where_the_doors_are(store, programs):
@@ -280,7 +294,7 @@ def _text(page: str) -> str:
 def test_results_opens_with_the_warnings_and_they_have_nothing_to_tap(web):
     c, _ = web
     page = _text(c.get("/p/0/results").text)
-    order = [page.index(x) for x in ("Out of target precinct <small>178 doors", "on list Harbor turf 1", "Most of list 35536745-88712",
+    order = [page.index(x) for x in ("Out of target precinct <small>178 doors", "(Harbor turf 1), Oct 16", "Most of list 35536745-88712 (Harbor turf 12)",
                                      "knocked by Omar Haddad", "knocked by Priya Sandoval", "Needs your answer <small>2<",
                                      "Is Dana yours?", "doors by 16 people", "By day")]
     assert order == sorted(order) and page.count("rvrow outof") == 4
@@ -305,7 +319,8 @@ def test_the_chat_prints_the_warning_under_the_answer(web):
     assert re.sub(r"<[^>]+>|\s?\u2197\ufe0e", "", because) == (
         "Counted because their accounts were made on Eastside's account page, and the doors are in Eastside's precincts, except 5 "
         "with no precinct in VAN, which count for the account's office")
-    assert out.index("rvrow outof") < out.index("rvrow stray") and "knocked by Omar Haddad on list Eastside turf 11" in out
+    assert out.index("rvrow outof") < out.index("rvrow stray") and re.search(
+        r"knocked by Omar Haddad on list \d{8}-\d{5} \(Eastside turf 11\), Oct 15", out)
     card = re.search(r'<div class="msg bot review"><p class=tag>Out of target precinct.*?</div></div></div>', out, re.S).group(0)
     assert "<form" not in card and 'part=precincts">tracker</a>' in card
     out = ask("How did Harbor do yesterday?")

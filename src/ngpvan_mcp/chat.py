@@ -41,6 +41,7 @@ from .roster import account_name
 from .server import CHAT_INSTRUCTIONS, build_server
 from .store import Store
 from .strays import tidy
+from .tools import Toolbox
 
 TODAY = "2026-10-16"   # the demo's today: the last day in the fake data
 MODEL = "deepseek-flash"
@@ -86,13 +87,20 @@ record_roster_decision with action=rule and its prefix.
 The page prints each of precincts.warnings under your answer, with what to do. There is nothing to decide or record
 about them: doors out of target precinct count once their precinct is on an office's list, in the settings file. The Precincts page shows the list.
 They read this on a phone. When a result has answer_lines, your answer is those lines, word for word, one to a line (say_first
-goes above them if there is one). Stop there unless they asked for more than the lines say. Asked about one person, one
+goes above them if there is one). Stop there unless they asked for more than the lines say. Asked about one
+person's doors, call program_results with person set: its lines are that person's. Asked about one
 list or the doors out of target precinct, answer only that and leave the lines out. Never write a question a
 card asks, and never retell its case.
 With no answer_lines: two or three short lines, the number they asked for first, or the state when
 there is no number. Days like Oct 15, never 2026-10-15. Add one short line on what isn't counted only when it changes the picture (a say_first line
 does). If roster_review.ask_about is empty, don't bring up accounts not reviewed. No committee totals unless asked. Use commas
-or colons, not dashes, between parts of a line. Refer to canvassers by name, never as he or she."""
+or colons, not dashes, between parts of a line. Refer to canvassers by name or as they and their, never as he, she, his or
+her, even if the organizer does."""
+
+# First names that are also ordinary words or months: only the whole name says a question is about that person.
+_WORDS = {"will", "may", "mark", "grace", "hope", "drew", "art", "pat", "bill", "grant", "chase", "rob", "sue", "dawn", "april",
+          "june", "august", "joy", "rose", "faith", "guy", "miles", "case", "page", "van", "data", "paper"}
+_COUNTS = ("program_results", "goal_progress")
 
 
 def _e(v: Any) -> str:
@@ -273,8 +281,7 @@ class Chat:
         pending = None
         lost: str | None = None
         review: dict[str, Any] | None = None
-        warned: dict[str, dict[str, Any]] = {}
-        because: list[dict[str, Any]] = []
+        counts: list[tuple[dict[str, Any], dict[str, Any]]] = []       # each count's arguments and result
         async with Client(self.mcp) as client:
             tools = await mcp_tools(client)
             for _ in range(8):
@@ -284,11 +291,13 @@ class Chat:
                     if reply.get("reasoning_content") is not None:
                         final["reasoning_content"] = reply["reasoning_content"]
                     s.messages.append(final)
+                    text = next((i.text for i in reversed(s.items) if i.kind == "user"), "")
+                    because, warned, review = await self._about(client, program, text, counts, review)
                     item = Item("answer", reply["content"], calls, time.monotonic() - started,
                                 data={"because": because} if because else None)
                     s.items.append(item)
                     if warned:
-                        s.items.append(Item("warnings", data={"warnings": list(warned.values())}))
+                        s.items.append(Item("warnings", data={"warnings": warned}))
                     if review and review.get("accounts") and not (pending and pending["args"].get("action") == "ours"):
                         s.items.append(Item("review", data=review))
                     if pending:
@@ -322,15 +331,8 @@ class Chat:
                             lost = got["looked_for"].strip() if got.get("not_found") else None
                             if got.get("ask_about") and review is None:
                                 review = {"accounts": got["ask_about"], "waiting": len(got["ask_about"])}
-                        elif call["name"] in ("program_results", "goal_progress") and not err:
-                            got = _json(out)
-                            if got.get("counted_because"):
-                                because.append(got["counted_because"])
-                            ask = (got.get("roster_review") or {}).get("ask_about")
-                            if ask and review is None:       # the page asks, whether or not the model calls for the list
-                                review = {"accounts": ask, "office": got.get("office"), "waiting": len(ask)}
-                            for x in (got.get("precincts") or {}).get("warnings") or []:
-                                warned[x["what"]] = x
+                        elif call["name"] in _COUNTS and not err:
+                            counts.append((args, _json(out)))
                         if call["name"] == WRITE_TOOL and not err:
                             data = _json(out)
                             if data.get("confirm_token"):
@@ -340,6 +342,68 @@ class Chat:
                     calls.append({"name": call["name"], "arguments": args, "is_error": err, "result": out})
                     s.messages.append({"role": "tool", "id": call["id"], "name": call["name"], "content": out})
         s.items.append(Item("note", "The model ran out of steps without an answer.", calls))
+
+    def _named(self, program: Program, text: str) -> list[int]:
+        """The canvassers a question names, one account each: people on the roster, and accounts that walk with them."""
+        fx = Toolbox(self.store, self.programs, Config(audit_log=None, names="full")).facts(program)
+        people: dict[Any, tuple[int, str, str]] = {}
+        for u in sorted({*fx.roster.rows, *fx.strays}):
+            who = fx.roster.person(u)
+            if who:
+                people.setdefault(who["person_id"], (u, who["first_name"] or "", who["last_name"] or ""))
+            elif u in fx.strays:
+                first, _, last = tidy(fx.raw(u)).partition(" ")
+                people[f"account {u}"] = (u, first, last)
+        said = " ".join(text.lower().replace("\u2019", "'").split())
+        has = lambda w: re.search(rf"(?<!\w){re.escape(w)}(?!\w)", said) is not None  # noqa: E731
+        by_first: dict[str, list[tuple[int, bool]]] = {}
+        for u, first, last in people.values():
+            first, last = first.lower().strip(), last.lower().strip(" .")
+            if not first or first in {o.lower() for o in program.offices} or not has(first):
+                continue
+            whole = bool(last) and (has(f"{first} {last}") or has(f"{first} {last[0]}"))
+            if whole or first not in _WORDS:
+                by_first.setdefault(first, []).append((u, whole))
+        # "Chris Dale" is one Chris; "Chris" alone is all of them
+        return [u for xs in by_first.values() for u, whole in xs if whole or not any(w for _, w in xs)]
+
+    async def _about(self, client: Client, program: Program, text: str, counts: list[tuple[dict[str, Any], dict[str, Any]]],
+                     review: dict[str, Any] | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any] | None]:
+        """What the page prints under an answer: why the doors count, the warnings and the people to ask about, for whoever
+        the question was about. Asked about one person or one office, a wider count the model also looked at doesn't bring
+        everyone else's warnings with it: the same dates are asked again for just them."""
+        said = text.lower()
+        who = [str(u) for u in self._named(program, text)]
+        if not who:                      # "and which list was that?": the model looked one person up
+            who = list(dict.fromkeys(str(x["van_user_ids"][0]) for a, x in counts if a.get("person") and x.get("van_user_ids")))
+        offices = [] if who or program.name.split()[0].lower() in said or re.search(r"\b(we|us|each|every|all) \b", said + " ") else [
+            o for o in program.offices if re.search(rf"\b{re.escape(o.lower())}\b", said)]
+        if who or offices:
+            key, wanted = ("person", who) if who else ("office", offices)
+            kept: list[tuple[dict[str, Any], dict[str, Any]]] = []
+            for dates in dict.fromkeys((a["start_date"], a.get("end_date")) for a, _ in counts):
+                for w in wanted[:6]:
+                    have = next((c for c in counts if (c[0]["start_date"], c[0].get("end_date")) == dates and (
+                        int(w) in (c[1].get("van_user_ids") or []) if who else c[0].get("office") == w and not c[0].get("person"))), None)
+                    if have is None:
+                        args = {"program": program.name, "start_date": dates[0], "end_date": dates[1], key: w}
+                        got = await client.call_tool("program_results", args)
+                        have = (args, _json(got.content[0].text)) if got.content and not got.is_error else None
+                    if have:
+                        kept.append(have)
+            counts = kept
+        because = [x["counted_because"] for _, x in counts if x.get("counted_because")]
+        warned = {w["what"]: w for _, x in counts for w in (x.get("precincts") or {}).get("warnings") or []}
+        asked = {a["van_user_id"]: a for _, x in counts for a in (x.get("roster_review") or {}).get("ask_about") or []}
+        if review is None and asked:     # the page asks, whether or not the model calls for the list
+            office = counts[0][1].get("office") if len(counts) == 1 else None
+            review = {"accounts": list(asked.values()), "office": office, "waiting": len(asked)}
+        elif review and offices:
+            review = review | {"accounts": [a for a in review.get("accounts") or [] if a.get("probable_office") in offices]}
+        elif review and who and not re.search(r"\b(walk|review)", said):        # "who walks with Lena?" is about the others
+            review = review | {"accounts": [a for a in review.get("accounts") or [] if str(a["van_user_id"]) in who],
+                               "waiting": 0}
+        return because, list(warned.values()), review
 
     # -- the person's tap ----------------------------------------------------------
 
@@ -472,15 +536,17 @@ class Chat:
                        for how, w in by_how.items()])
         if not offices:
             return f"<p class=because>Counted because they were put on the roster: {others}{self._doors_in(blocks)}</p>"
+        one = sum(k for b in blocks for k in b["made_on_account_pages"].values()) == 1 and not others
         made = (link(offices[0], f"{offices[0]}'s account page") if len(offices) == 1 else
                 "the account pages for " + _and([link(o, o) for o in offices]))
-        return (f"<p class=because>Counted because their accounts were made on {made}"
+        return (f"<p class=because>Counted because their {'account was' if one else 'accounts were'} made on {made}"
                 + (f", except {others}" if others else "") + f"{self._doors_in(blocks)}</p>")
 
     @staticmethod
     def _doors_in(blocks: list[dict[str, Any]]) -> str:
         """The second half of why doors count: whose precincts they're in, and how many VAN has no precinct for."""
-        whose = list(dict.fromkeys(b["doors_in_precincts_of"] for b in blocks if b.get("doors_in_precincts_of")))
+        named = [b["doors_in_precincts_of"] for b in blocks if b.get("doors_in_precincts_of")]
+        whose = list(dict.fromkeys(o for x in named for o in ([x] if isinstance(x, str) else x)))      # a person's is a list
         if not whose:
             return ""
         no = sum(b["no_precinct_so_left_with_the_accounts_office"] for b in blocks)
@@ -633,6 +699,9 @@ class ScriptedChat:
             if offer:
                 return [(WRITE_TOOL, {"program": program, "action": "rule", "prefix": offer["prefix"],
                                       "reason": "the program prefix", "dry_run": True})]
+        if (m := re.search(r"doors did ([a-z]+(?: [a-z]+)?) knock", t)) and self._uid(m.group(1).split()[0]):
+            return [("program_results", {"start_date": (today - timedelta(days=1)).isoformat(), "program": program,
+                                         "person": m.group(1)})]
         if "yesterday" in t or "how did" in t:
             office = next((o for o in ("Northside", "Eastside", "Harbor") if o.lower() in t), None)
             return [("program_results", {"start_date": (today - timedelta(days=1)).isoformat(), "program": program,

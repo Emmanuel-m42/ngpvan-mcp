@@ -88,6 +88,7 @@ has the same list with how much each matters if wrong.
 - **The list number.** The number an organizer sees is the printed list's (`number`, such as
   "35536745-88712" in the docs' example), not `minivanExportId`. Public code that ran live found most
   exports named "List" and that number, so the number is read from the name when it has that form.
+  The demo's names carry a typed name too, "List 35536745-88712 (Harbor turf 12)"; that pairing is modeled.
 - The fake data itself: every committee, program, office, person, ID and count in `demo/riverbend.py`
   is made up.
 

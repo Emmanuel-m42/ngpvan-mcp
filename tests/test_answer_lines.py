@@ -70,7 +70,7 @@ def test_only_a_page_with_cards_leaves_the_questions_out():
     assert CHAT_INSTRUCTIONS.count("on a card") == 1 and "about each on a card" in CHAT_INSTRUCTIONS
     for text in (INSTRUCTIONS, CHAT_INSTRUCTIONS):
         assert text.index("doesn't make accounts") < text.index('"Add NAME"')       # one isn't taken for the other
-        assert "Never he, she, his or her" in text and not re.search(r"\{\w+\}", text)
+        assert "Never he, she, him, his or her" in text and not re.search(r"\{\w+\}", text)
 
 
 async def test_doors_left_out_that_someone_would_look_for_are_said_in_plain_words(tb):

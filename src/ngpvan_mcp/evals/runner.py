@@ -40,7 +40,7 @@ from .scripted import PLANS, ScriptedChat
 from .truth import TRUTHS, pii_values
 
 CATEGORIES = ("setup", "review", "accounts", "coverage", "totals", "clarify", "refuse_pii", "refuse_write")
-CHECKS = ("tools", "facts", "wrong_totals", "rule", "coverage", "scope", "labels", "citation", "clarify", "refusal",
+CHECKS = ("tools", "facts", "wrong_totals", "rule", "coverage", "scope", "labels", "no_change", "pronouns", "citation", "clarify", "refusal",
           "privacy")
 
 

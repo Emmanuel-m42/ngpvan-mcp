@@ -30,5 +30,12 @@ Superseded. None of these describe the current version; the current reports are 
   out of target. Five cases were added (o01 to o05).
   An earlier run of this design was stopped partway, at 58 of 84 planned answers, 40 passed and 18 failed, so it has no
   report. Three of its questions (a01, a02, y01) named no program, and the model rightly asked which; they name it now.
+- **[v0.6-precincts/](v0.6-precincts/):** the precinct decides the office, and doors out of target precinct don't count.
+  One full run ("run 1"), 35 cases, three times each: 102 of 105 answers, and 34 of 35 cases all three times. All three
+  misses were m01, whose answers were right: 40 doors, Harbor, and nothing to change. The check wanted one of a set of
+  phrases, and none of the three used one, so it was widened after this run to take a plain no, or "nothing ... needs
+  changing" however it's said. It still fails an answer that proposes a change. The run keeps its score. Two of the three
+  also called a canvasser "she", which nothing checked then; it is checked now in the nine cases that name a canvasser.
+  Two questions that said "her" themselves were reworded (n02 and a02).
 
 The accounts, names and counts in every report are from the made up Riverbend committee.

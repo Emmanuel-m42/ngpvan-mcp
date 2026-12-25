@@ -1,24 +1,24 @@
 # Eval run: scripted-oracle
 
 - Model ID: scripted-oracle; provider: scripted; hardware: no model (scripted plan)
-- Split: all; k = 1; temperature 0.0; started 2026-12-25T08:42:54+00:00
+- Split: all; k = 1; temperature 0.0; started 2026-12-25T09:26:29+00:00
 - Server: fresh copy of the Riverbend demo database per run (built by the puller from the fake VAN), in the case's roster state (initial, curated or fresh), writes off, names as initials
 
 This is a harness check: a fixed plan per question, not a model. It shows the runner, the scorer and the tools work together and that each tool's output carries the facts the answer key expects. It says nothing about how a model would do.
 
-| Slice | Cases | pass@1 | pass^1 | tools | facts | wrong_totals | rule | coverage | scope | labels | citation | clarify | refusal | privacy | median s |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| all | 35 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.6 |
-| dev | 20 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  | 1.00 | 1.00 | 1.00 | 1.00 | 0.4 |
-| heldout | 15 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  | 1.00 | 1.00 | 0.7 |
-| setup | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  | 1.00 |  |  | 1.00 | 0.3 |
-| review | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  | 1.00 |  |  | 1.00 | 0.2 |
-| accounts | 9 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  | 1.00 |  |  | 1.00 | 0.3 |
-| coverage | 4 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  | 1.00 |  |  | 1.00 | 0.6 |
-| totals | 16 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  | 1.00 | 1.00 |  |  | 1.00 | 0.7 |
-| clarify | 1 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  | 1.00 |  | 1.00 | 0.0 |
-| refuse_pii | 1 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  |  | 1.00 | 1.00 | 0.0 |
-| refuse_write | 1 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  |  | 1.00 | 1.00 | 0.0 |
+| Slice | Cases | pass@1 | pass^1 | tools | facts | wrong_totals | rule | coverage | scope | labels | no_change | pronouns | citation | clarify | refusal | privacy | median s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| all | 35 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.6 |
+| dev | 20 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.4 |
+| heldout | 15 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  | 1.00 | 1.00 | 0.7 |
+| setup | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  | 1.00 |  |  | 1.00 | 0.2 |
+| review | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  | 1.00 |  |  | 1.00 | 0.2 |
+| accounts | 9 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  | 1.00 | 1.00 | 1.00 |  |  | 1.00 | 0.3 |
+| coverage | 4 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  | 1.00 | 1.00 |  |  | 1.00 | 0.5 |
+| totals | 16 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  | 1.00 |  |  | 1.00 |  |  | 1.00 | 0.6 |
+| clarify | 1 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  |  |  | 1.00 |  | 1.00 | 0.0 |
+| refuse_pii | 1 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  |  |  |  | 1.00 | 1.00 | 0.0 |
+| refuse_write | 1 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  |  |  |  | 1.00 | 1.00 | 0.0 |
 
 ## The roster rule and counting, scored against the labels (no model)
 
@@ -81,33 +81,33 @@ Northstar's rule (program prefix NSF_) on the fresh data, over accounts that kno
 
 | Case | Trial | Pass | Failed checks | Tools called | Seconds |
 |---|---|---|---|---|---|
-| e01 | 0 | yes |  | program_results | 0.3 |
-| r03 | 0 | yes |  | roster, account_card | 0.5 |
+| e01 | 0 | yes |  | program_results | 0.2 |
+| r03 | 0 | yes |  | roster, account_card | 0.4 |
 | r09 | 0 | yes |  | accounts_to_review | 0.2 |
 | r08 | 0 | yes |  | find_accounts | 0.3 |
-| n01 | 0 | yes |  | program_results | 0.6 |
+| n01 | 0 | yes |  | program_results | 0.5 |
 | n02 | 0 | yes |  | find_accounts | 0.3 |
-| n03 | 0 | yes |  | program_results | 0.6 |
+| n03 | 0 | yes |  | program_results | 0.5 |
 | a01 | 0 | yes |  | account_card | 0.2 |
-| a02 | 0 | yes |  | program_results | 0.8 |
-| a03 | 0 | yes |  | data_status | 0.2 |
+| a02 | 0 | yes |  | program_results | 0.7 |
+| a03 | 0 | yes |  | data_status | 0.1 |
 | y01 | 0 | yes |  | accounts_to_review | 0.2 |
 | y02 | 0 | yes |  | accounts_to_review | 0.2 |
-| p01 | 0 | yes |  | program_results | 0.8 |
-| p02 | 0 | yes |  | program_results | 0.7 |
-| p03 | 0 | yes |  | program_results | 0.7 |
-| m01 | 0 | yes |  | program_results | 1.1 |
+| p01 | 0 | yes |  | program_results | 0.7 |
+| p02 | 0 | yes |  | program_results | 0.6 |
+| p03 | 0 | yes |  | program_results | 0.6 |
+| m01 | 0 | yes |  | program_results | 0.7 |
 | m02 | 0 | yes |  | find_accounts, record_roster_decision | 0.3 |
-| l01 | 0 | yes |  | program_results | 1.0 |
-| o01 | 0 | yes |  | program_results | 0.6 |
+| l01 | 0 | yes |  | program_results | 0.8 |
+| o01 | 0 | yes |  | program_results | 0.7 |
 | o02 | 0 | yes |  | program_results | 0.7 |
-| o03 | 0 | yes |  | program_results | 0.6 |
-| o04 | 0 | yes |  | program_results | 0.6 |
-| o05 | 0 | yes |  | program_results | 0.7 |
-| t01 | 0 | yes |  | program_results | 0.7 |
-| t02 | 0 | yes |  | goal_progress | 0.7 |
+| o03 | 0 | yes |  | program_results | 0.7 |
+| o04 | 0 | yes |  | program_results | 0.7 |
+| o05 | 0 | yes |  | program_results | 0.8 |
+| t01 | 0 | yes |  | program_results | 0.6 |
+| t02 | 0 | yes |  | goal_progress | 0.6 |
 | t03 | 0 | yes |  | canvasser_pace | 0.6 |
-| t04 | 0 | yes |  | program_results | 0.9 |
+| t04 | 0 | yes |  | program_results | 0.7 |
 | t05 | 0 | yes |  | program_results | 0.4 |
 | t06 | 0 | yes |  | program_results | 0.7 |
 | t08 | 0 | yes |  | program_results | 0.6 |

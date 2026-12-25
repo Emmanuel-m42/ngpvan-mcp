@@ -24,7 +24,6 @@ Only the precinct is stored for a voter, and only totals leave here.
 
 from __future__ import annotations
 
-import re
 from collections import Counter as Tally
 from collections import defaultdict
 from collections.abc import Callable
@@ -33,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from .names import plural
 from .programs import Program
+from .rules import list_parts
 from .store import Store
 
 if TYPE_CHECKING:
@@ -40,7 +40,6 @@ if TYPE_CHECKING:
 
 IN, OTHER, OUT, UNPLACED = "in", "other_office", "out_of_target", "unplaced"
 OUT_BUCKET = "out_of_target_precinct"
-_LIST_NUMBER = re.compile(r"List\s+(\d+-\d+)", re.IGNORECASE)      # how VAN names an export made from a numbered list
 
 
 def placement(p: Program, precinct: str | None, office: str | None) -> str:
@@ -59,14 +58,14 @@ def and_(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + f" and {items[-1]}" if items else ""
 
 
-def list_words(name: str | None, export_id: int) -> str:
-    """A list as an organizer would look for it. The number they see in VAN is the printed list's, such as
-    35536745-88712, and it is in the export's name when the list was sent by its number. The export's own ID is a
-    different number, so it is called what it is."""
-    m = _LIST_NUMBER.fullmatch((name or "").strip())
-    if m:
-        return f"list {m.group(1)}"
-    return "list " + (f"{name} " if name else "") + f"(export ID {export_id}, list number not yet confirmed)"
+def list_words(name: str | None) -> str:
+    """A list as an organizer would look for it: the number they see in VAN and its name, "list 35536745-88712 (Eastside
+    turf 11)", or whichever of the two the export's name has. The export's own ID is a different number, so it is never
+    shown as if it were this one."""
+    number, rest = list_parts(name)
+    if number:
+        return f"list {number}" + (f" ({rest})" if rest else "")
+    return f"list {rest}" if rest else "a list with no name"
 
 
 def list_offices(store: Store, p: Program, day: str | None = None) -> dict[int, tuple[str, str | None]]:
@@ -122,10 +121,10 @@ def what_to_do(precincts: list[str]) -> str:
 
 
 def warnings(store: Store, attrs: list[Attributed], namer: Callable[[dict[str, Any]], str],
-             office: str | None = None) -> list[dict[str, Any]]:
+             office: str | None = None, uids: set[int] | None = None) -> list[dict[str, Any]]:
     """One warning a list a day, the newest first. A door is laid to a list only when its canvasser was sent just that
     one the same day; otherwise the warning is about the person's day and says how many lists they had. With an office,
-    only the ones its own people knocked."""
+    only the ones its own people knocked; with `uids`, only the ones those accounts knocked."""
     out = [a for a in attrs if a.bucket == OUT_BUCKET]
     if not out:
         return []
@@ -149,11 +148,13 @@ def warnings(store: Store, attrs: list[Attributed], namer: Callable[[dict[str, A
     for k, rows in groups.items():
         if office is not None and not any(a.account_office == office for a in rows):
             continue
+        if uids is not None and not any(a.row["canvassed_by"] in uids for a in rows):
+            continue
         day, kind, i = k
         by = Tally(a.row["canvassed_by"] for a in rows)
         person = {a.row["canvassed_by"]: a.person or {} for a in rows}
         lists = [i] if kind == "list" else sent.get((i, day), [])
-        w = {"day": day, "list_id": i if kind == "list" else None, "lists": [list_words(names[e], e) for e in lists],
+        w = {"day": day, "list_id": i if kind == "list" else None, "lists": [list_words(names[e]) for e in lists],
              "doors": len(rows), "of_doors_knocked_on_it": of[k] if kind == "list" else None,
              "most_of_the_list": kind == "list" and len(rows) * 2 > of[k],
              "people": [{"van_user_id": u, "person": namer(person[u]), "doors": n} for u, n in by.most_common()],
@@ -163,19 +164,22 @@ def warnings(store: Store, attrs: list[Attributed], namer: Callable[[dict[str, A
 
 
 def summary(store: Store, p: Program, attrs: list[Attributed], office: str | None,
-            namer: Callable[[dict[str, Any]], str], limit: int | None = 6) -> dict[str, Any] | None:
-    """Where a program's or an office's doors were. None when the program has no tracker."""
+            namer: Callable[[dict[str, Any]], str], limit: int | None = 6,
+            uids: set[int] | None = None) -> dict[str, Any] | None:
+    """Where a program's, an office's or (`uids`, all their accounts) one person's doors were. None when the program has
+    no tracker."""
     if not p.precincts:
         return None
-    mine = [a for a in attrs if a.counted and (office is None or a.office == office)]
-    off = [a for a in attrs if a.bucket == OUT_BUCKET and (office is None or a.account_office == office)]
+    theirs = attrs if uids is None else [a for a in attrs if a.row["canvassed_by"] in uids]
+    mine = [a for a in theirs if a.counted and (office is None or a.office == office)]
+    off = [a for a in theirs if a.bucket == OUT_BUCKET and (office is None or a.account_office == office)]
     by: Tally = Tally()
     in_: dict[str, set[str]] = defaultdict(set)
     for a in off:
         who = namer(a.person) if a.person else "no name"
         by[who] += 1
         in_[who].add(a.precinct)
-    warned = warnings(store, attrs, namer, office)
+    warned = warnings(store, attrs, namer, office, uids)
     unplaced = sum(a.placement == UNPLACED for a in mine)
     out: dict[str, Any] = {
         OUT_BUCKET: {"doors": len(off), "by": [{"person": w, "doors": k, "precincts": sorted(in_[w])}

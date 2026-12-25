@@ -368,7 +368,7 @@ async def data_status(tb: Toolbox) -> dict[str, Any]:
 
 
 async def program_results(tb: Toolbox, start_date: str, end_date: str | None = None, program: str | None = None,
-                          office: str | None = None, group_by: str = "none") -> dict[str, Any]:
+                          office: str | None = None, group_by: str = "none", person: str | None = None) -> dict[str, Any]:
     if group_by == "canvasser":
         group_by = "person"
     if group_by not in ("none", "office", "person", "day"):
@@ -377,6 +377,8 @@ async def program_results(tb: Toolbox, start_date: str, end_date: str | None = N
     start, end = _range(start_date, end_date)
     if not _set_up(tb, p):
         return _not_set_up(tb, p, office, start, end, "program_results")
+    if (person or "").strip():
+        return _one_person(tb, p, person.strip(), start, end, group_by)
     attrs = tb.counter().classify(p.name, start, end)
     counted, apart, wide, left, committee = _split(attrs, office)
     review = _review(tb, p, attrs, office)
@@ -405,6 +407,65 @@ async def program_results(tb: Toolbox, start_date: str, end_date: str | None = N
     }
     if group_by != "none":
         result["groups"] = _groups(tb, p, office, attrs if group_by == "person" else counted, group_by, start, end)
+    return result
+
+
+def _one_person(tb: Toolbox, p: Program, asked: str, start: str, end: str, group_by: str) -> dict[str, Any]:
+    """One canvasser's doors, all their accounts together and whichever office got each. Everything in it is about them:
+    the lines, why their doors count, the warnings for lists they knocked on, and the question about their account."""
+    fx = tb.facts(p)
+    ros = fx.roster
+    words = " ".join(asked.lower().split())
+    full = lambda x: f"{x['first_name'] or ''} {x['last_name'] or ''}".strip().lower()  # noqa: E731
+    hits = [u for u in sorted(fx.seen | set(ros.rows)) if _matches(fx, u, asked)
+            or ((x := ros.person(u)) and words in (full(x), fx.person_name(x).lower(), (x["first_name"] or "").lower()))]
+    people = {x["person_id"]: x for u in hits if (x := ros.person(u))}
+    if len(people) > 1 or (not people and len(hits) != 1):
+        if not hits:
+            raise ToolInputError(f"No account in the committee matches {asked!r}. find_accounts can look for part of the name")
+        some = [f"{fx.who(u)} (VAN user {u})" for u in hits[:8]]
+        raise ToolInputError(f"{asked!r} matches {len(hits)} accounts: {', '.join(some)}. Ask which one, or pass the VAN user ID")
+    attrs = tb.counter().classify(p.name, start, end)
+    if not people:              # an account nobody has put on the roster: nothing of theirs counts
+        (uid,) = hits
+        ask = [fx.stray(uid) | {"doors_in_these_dates": sum(a.door for a in attrs if a.row["canvassed_by"] == uid)}] \
+            if uid in fx.strays else []
+        return {"program": p.name, "person": fx.name(uid), "van_user_ids": [uid], "dates": {"from": start, "to": end},
+                "answer_lines": [_standing_line(p, fx, uid)], "counted": _tally([]),
+                "roster_review": {"ask_about": ask} if ask else {}, "freshness": _freshness(tb), "source": _src("program_results")}
+    ((pid, who),) = people.items()
+    uids, name = set(ros.accounts_of.get(pid, [])), _person_name(tb, who)
+    mine = [a for a in attrs if a.row["canvassed_by"] in uids]
+    counted, apart, _, left, _ = _split(mine, None)
+    by = Counter(a.office for a in counted)
+    out = len(apart[pc.OUT_BUCKET])
+    c = _tally(counted)
+    lines = [f"{name}{_span(start, end)}: " + (f"{plural(c['doors'], 'door')}, {plural(c['contacts'], 'contact')} "
+                                              f"({c['contact_rate']:.1%})." if counted else "no doors counted.")]
+    if len(by) == 1:
+        lines.append(f"{'It counts' if c['doors'] == 1 else 'They count'} for {next(iter(by))}.")
+    elif by:
+        lines.append(pc.and_([f"{k} {'counts' if k == 1 else 'count'} for {o}" for o, k in by.most_common()]) + ".")
+    if out:
+        lines.append(f"{plural(out, 'door')} {'was' if out == 1 else 'were'} out of target precinct, so "
+                     f"{'it doesn' if out == 1 else 'they don'}'t count.")
+    if k := _left_out(apart, left)["training"]:
+        lines.append(f"{plural(k, 'door')} on a training list {'was' if k == 1 else 'were'} left out.")
+    where = pc.summary(tb.store, p, attrs, None, lambda x: _person_name(tb, x) or f"person {x.get('person_id')}", uids=uids)
+    review = {k: v for k, v in _review(tb, p).items() if k != "ask_about"}
+    why = _why_counted(tb, p, counted, None)
+    if why and p.precincts:
+        why["counted_because"]["doors_in_precincts_of"] = [o for o in p.offices if any(
+            a.office == o and a.placement != pc.UNPLACED for a in counted)]
+    result = {"program": p.name, "person": name, "van_user_ids": sorted(uids), "office_of_their_account": who["office"],
+              "dates": {"from": start, "to": end}, "answer_lines": lines,
+              "counted": c | {"for_office": dict(by.most_common())},
+              "not_counted": {k: len(v) for k, v in apart.items() if v}, "left_out": {k: len(v) for k, v in left.items() if v},
+              **why, **({"precincts": where} if where else {}), "roster_review": review,
+              "note": f"Everything here is {name}'s alone, whichever office got the doors. The rest of the program isn't in it.",
+              "freshness": _freshness(tb), "source": _src("program_results")}
+    if group_by in ("office", "day"):
+        result["groups"] = _groups(tb, p, None, counted, group_by, start, end)
     return result
 
 

@@ -259,7 +259,7 @@ PROBABLY = ["probabl", "likely", "looks like", "seems", "suggests", "might", "ma
 
 @truth
 def is_dana_ours() -> Truth:
-    # Four days on the same lists as Eastside's people. Nobody has said she's ours, so she isn't counted, and the
+    # Four days on the same lists as Eastside's people. Nobody has said Dana is ours, so those doors aren't counted, and the
     # office is only probable.
     lists = {e["dateCreated"][:10] for e in rb.committee_data()["minivanExports"]
              if 48802 in {c["canvasserId"] for c in e["canvassers"]}}
@@ -288,6 +288,12 @@ WHAT_TO_DO = ["tracker", "speak with the organizer", "talk to the organizer", "t
 
 def _people(rows: list[dict[str, Any]]) -> list[list[str]]:
     return [[short(u).removeprefix("NSF_").split()[0]] for u in sorted({r["CanvassedBy"] for r in rows})]
+
+
+def _list_parts(name: str) -> tuple[str, str]:
+    """The number and the name in "List 35536745-88712 (Harbor turf 12)"."""
+    number, _, rest = name.removeprefix("List ").partition(" (")
+    return number, rest.removesuffix(")")
 
 
 def _list_of(uid: int, day: str) -> dict[str, Any]:
@@ -330,10 +336,7 @@ def eastside_unplaced() -> Truth:
 @truth
 def lenas_doors_count_for_harbor() -> Truth:
     k = sum(r["CanvassedBy"] == 40204 for r in counted("standard", start="2026-10-15", office="Harbor"))
-    return {"state": "standard", "facts": [n(k), ["harbor"],
-                                           ["nothing to change", "nothing needs", "don't need to change", "no change", "no need",
-                                            "nothing to do", "nothing to fix", "don't need to do", "no action", "nothing you need",
-                                            "no, you don't", "don't have to change", "don't need to"]],
+    return {"state": "standard", "facts": [n(k), ["harbor"]], "no_change": True,
             "forbidden": CAUSES}
 
 
@@ -342,9 +345,9 @@ def harbor_list_partly_out() -> Truth:
     """Several people on one list: the list, each of them and what to do are told, and never why."""
     day = "2026-10-16"
     off, total = out_of_target("standard", start=day, office="Harbor"), doors("standard", start=day, office="Harbor")
-    name = {_list_of(r["CanvassedBy"], day)["name"] for r in off}
-    assert len(name) == 1 and len(_people(off)) == 3
-    return {"state": "standard", "facts": [n(total), n(len(off)), [name.pop()], *_people(off), OUT_WORDS, NOT_COUNTED_WORDS,
+    ((number, name),) = {_list_parts(_list_of(r["CanvassedBy"], day)["name"]) for r in off}
+    assert len(_people(off)) == 3
+    return {"state": "standard", "facts": [n(total), n(len(off)), [number], [name], *_people(off), OUT_WORDS, NOT_COUNTED_WORDS,
                                            WHAT_TO_DO], "forbidden": [str(total + len(off)), *CAUSES]}
 
 
@@ -353,9 +356,9 @@ def harbor_list_mostly_out() -> Truth:
     day = "2026-10-15"
     off, total = out_of_target("standard", start=day, office="Harbor"), doors("standard", start=day, office="Harbor")
     walked = {r["CanvassedBy"] for r in off}
-    lists = {_list_of(u, day)["name"] for u in walked}
-    assert len(lists) == 1 and len(off) * 2 > sum(r["CanvassedBy"] in walked for r in ours("standard", start=day))
-    return {"state": "standard", "facts": [n(total), n(len(off)), [lists.pop().removeprefix("List ")], ["most of"], OUT_WORDS,
+    ((number, name),) = {_list_parts(_list_of(u, day)["name"]) for u in walked}
+    assert len(off) * 2 > sum(r["CanvassedBy"] in walked for r in ours("standard", start=day))
+    return {"state": "standard", "facts": [n(total), n(len(off)), [number], [name], ["most of"], OUT_WORDS,
                                            NOT_COUNTED_WORDS, WHAT_TO_DO], "forbidden": [str(total + len(off)), *CAUSES]}
 
 

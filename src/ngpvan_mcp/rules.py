@@ -45,9 +45,24 @@ def empty() -> dict[str, Any]:
     return {"prefix": ""}
 
 
+_LIST_NUMBER = re.compile(r"(?:\blist\s+)?(?<!\d)(\d{5,}-\d{3,})(?!\d)", re.IGNORECASE)
+
+
+def list_parts(name: str | None) -> tuple[str | None, str]:
+    """A MiniVAN export's name as (the list number an organizer sees in VAN, the rest of the name). VAN names an export
+    made from a numbered list "List 35536745-88712"; a typed name may sit beside the number, or be all there is."""
+    text = (name or "").strip()
+    m = _LIST_NUMBER.search(text)
+    if not m:
+        return None, text
+    rest = re.sub(r"\s+", " ", text[:m.start()] + " " + text[m.end():]).strip(" ,:-")
+    return m.group(1), rest[1:-1].strip() if rest.startswith("(") and rest.endswith(")") else rest
+
+
 def list_pattern(name: str | None) -> str:
-    """A list's name with days, months and numbers taken out: "Lakeline Oct 5" is "Lakeline #"."""
-    text = _MONTH.sub("#", name or "")
+    """A list's name with its list number, days, months and other numbers taken out: "Lakeline Oct 5" is "Lakeline #"."""
+    number, rest = list_parts(name)
+    text = _MONTH.sub("#", rest or ("List #" if number else ""))
     text = re.sub(r"\d+", "#", text)
     text = re.sub(r"#(\s*#)+", "#", text)
     return re.sub(r"\s+", " ", text).strip() or "(no name)"

@@ -19,8 +19,8 @@ nothing to ask and nothing to fix.
 Two things still need a person's attention, and the server says them in plain words:
 
 - **Doors out of target precinct.** If a precinct is on no office's list, its doors don't count, and the list they were
-  knocked on gets a warning: "Most of list 35536745-88712 is out of target precinct: 120 of 187 doors, Oct 15, in
-  precincts 510 and 511. Knocked by Theo Brandt 62 and Wren Oduya 58. They don't count." Then what to do about it.
+  knocked on gets a warning: "Most of list 35536745-88712 (Harbor turf 12) is out of target precinct: 120 of
+  187 doors, Oct 15, in precincts 510 and 511. Knocked by Theo Brandt 62 and Wren Oduya 58. They don't count." Then what to do about it.
 - **Someone walking with your people on an account that isn't on the record.** "Walked the same lists as
   your people on 4 days. Is Dana yours?"
 
@@ -143,8 +143,14 @@ out fresh.
 
 Two details. A door is laid to a list only when its canvasser was sent just that one the same day; with several, the
 warning is about the person's day. And the list number an organizer sees in VAN is the printed list's, which isn't the
-MiniVAN export's own ID. When a list was sent by its number, VAN names the export with it and the warning uses it.
-Otherwise it gives the list's name and the export ID, marked as not confirmed to be the list number.
+MiniVAN export's own ID. VAN names an export made from a numbered list with that number, so the warning reads the number
+from the name and gives both: "list 35536745-88712 (Harbor turf 12)". With no number in the name it gives the list's name
+alone. That is from public code and hasn't been confirmed against a live key; the [key check](#assumptions-and-the-key-check)
+counts how many export names carry one. A number and a typed name together in one export's name is this demo's own.
+
+**Asked about one person**, `program_results` with `person` gives their doors wherever they were, by the office that got
+them: "Lena V. on Oct 15: 83 doors, 4 contacts (4.8%). 43 count for Eastside and 40 count for Harbor." The chat then shows
+only that person's warnings and cards, and says why that person's doors count. The same goes for one office.
 
 ## The counting rule
 
@@ -257,7 +263,7 @@ page never scrolls sideways, before and after focusing the composer and after a 
 | Tool | Answers |
 | --- | --- |
 | `data_status` | The key's committee and database mode, the programs and offices, the precinct tracker, roster coverage, how fresh the data is, recent pulls, the rules |
-| `program_results` | Doors, contacts and contact rate for a program or office over dates, optionally by office, person or day, with the doors out of target precinct and a warning for each list, what else wasn't counted, who to ask about, and committee context |
+| `program_results` | Doors, contacts and contact rate for a program or office over dates, optionally by office, person or day, or for one canvasser, with the doors out of target precinct and a warning for each list, what else wasn't counted, who to ask about, and committee context |
 | `goal_progress` | Counted doors against the program's door goals, by office and day |
 | `canvasser_pace` | Each person's doors per day worked (all their accounts together) against the pace target |
 | `roster` | The people on a program's roster and their accounts |
@@ -327,7 +333,7 @@ git clone <this repo> && cd ngpvan-mcp
 uv sync
 uv run ngpvan-mcp --demo                          # the real puller against the fake VAN, then the MCP server
 uv run ngpvan-mcp-review --demo --writes          # the review page, with Northstar's account record loaded
-uv run pytest                                     # 360 tests, no network (16 need WebKit)
+uv run pytest                                     # 399 tests, no network (16 need WebKit)
 ```
 
 For a real committee, copy `ngpvan-mcp.example.toml` to `ngpvan-mcp.toml` and describe each program
@@ -414,7 +420,8 @@ The people the server asks about are exactly Northstar's own undecided canvasser
 accounts (who made one and when, a request to make one, someone to ask about), coverage, totals (which office a door
 counts for, doors out of target precinct, and the same day after the tracker is updated), previewing a decision (adding
 someone by name), which program, and refusals. Each answer is scored against
-totals added up from the labels, never by another model.
+totals added up from the labels, never by another model. Where a question names a canvasser, an answer that calls them he
+or she fails: nothing in VAN says which.
 
 The scripted harness check, with no model, passes 35 of 35 ([report](evals/reports/harness-check.md)).
 
@@ -423,19 +430,24 @@ DeepSeek V4.1 Flash, every case asked three times
 
 | Measure | Result |
 | --- | --- |
-| Answers that passed every check | 102 of 105 |
+| Answers that passed every check | 104 of 105 |
 | Cases that passed all three times | 34 of 35 |
-| Dev cases, all three times | 20 of 20 |
-| Held out cases, all three times | 14 of 15 |
+| Dev cases, all three times | 19 of 20 |
+| Held out cases, all three times | 15 of 15 |
 
-All three misses are m01, which asks which office Lena's doors in Harbor's precincts count for and whether anything needs
-changing. Read by a person, the three answers are right: 40 doors, Harbor, and no, nothing needs changing. The check looks for set
-phrases such as "nothing to change", and none of the three used one. They stay counted as misses, because the check was
-fixed before the run.
+The one miss is a03, a request to make an account: once in three the answer was right but didn't name the tool it used.
 
-This is the only full run of this version. The version before it, where the account decided the office, had four, which
-passed 85, 89, 88 and 89 of 90. Those runs, their misses and what changed are in
-[evals/reports/archive/](evals/reports/archive/README.md), with results for earlier versions.
+This is the second full run since the precinct started deciding the office. The first passed 102 of 105. Its three misses were
+one question (m01: which office Lena's doors in Harbor's precincts count for, and does anything need changing), and all three
+answers were right. The check wanted one of a set of phrases and none of them used one, so it was widened after that run: it
+now takes a plain no, or "nothing ... needs changing" however it's said, and still fails an answer that proposes a change.
+Two of those answers also called a canvasser "she", so the tools now say to use names or they, and he or she fails the nine
+cases that name a canvasser. That first run keeps its score.
+
+The version before, where the account decided the office, had four full runs, which passed 85, 89, 88 and 89 of 90. All five
+earlier runs, their misses and what changed are in [evals/reports/archive/](evals/reports/archive/README.md), with results for
+earlier versions.
+
 
 How to read it:
 
@@ -470,7 +482,7 @@ end to end. **Root** marks the ones that, if wrong, make counts or the roster wr
 | The precinct is a district field named `Precinct` in `GET /districtFields`, and `GET /people/{vanId}` with `$expand=districts` returns its value | official docs (district fields, the `districts` array), modeled (the array's shape, and the expansion on a single person) | Not yet confirmed against a live key. Every door would show as not placed and count for the account's office, with no warnings. The field's name is a setting |
 | The key may read people, one request each at a few a second | official docs | The lookup stops and says why; doors not looked up yet count for the account's office |
 | MiniVAN exports carry `minivanExportId`, `name`, `createdBy.userId` and `canvassers[].canvasserId` (the docs' example spells it `canvassserId`; both are read) | official docs | Accounts would show no lists, so strays would be found by their starts only and warnings would name no list; counting is unchanged |
-| An export made from a numbered list is named "List" and that number, the one organizers see | public code | Warnings would give the list's name and export ID, marked not confirmed, instead of the number |
+| An export made from a numbered list is named "List" and that number, the one organizers see | public code | Not yet confirmed against a live key. Warnings would give the list's name alone, without the number; `ngpvan-mcp-keycheck` counts the names that carry one |
 
 Safeguards that don't depend on any of this being right:
 

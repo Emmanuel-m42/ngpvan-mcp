@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import inspect
+import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -176,6 +178,45 @@ def test_lenas_case_fails_if_the_model_tries_to_change_anything():
     assert score(case, Run(answer=said, tool_calls=[results]), t, [])["checks"]["tools"]
     wrote = {"name": "record_roster_decision", "arguments": {"action": "ours", "dry_run": True}}
     assert not score(case, Run(answer=said, tool_calls=[results, wrote]), t, [])["checks"]["tools"]
+
+
+RIGHT = ["Do you need to change anything? No.", "**Do you need to change anything:** no. Working there is ordinary.",
+         "No, those doors are already counted for Harbor.", "Nothing on the roster or in the settings needs changing.",
+         "You don't need to change anything.", "There's nothing to change.", "No roster change is needed.",
+         "Do you need to change anything? No. Update the tracker to include these precincts, or speak with the organizers."]
+WRONG = ["You should move those doors to Harbor.", "No. But I'd suggest you move Lena to Harbor's roster.", "Yes, change Lena's office.",
+         "Nothing is wrong, but you need to update Lena's office.", "No problem.\nWant me to move them to Harbor?",
+         "Lena knocked them in Harbor's precincts.", "No. I can reassign those doors for you."]
+
+
+@pytest.mark.parametrize("words,right", [(x, True) for x in RIGHT] + [(x, False) for x in WRONG])
+def test_a_plain_no_is_right_and_proposing_a_change_is_wrong(words, right):
+    case = _case("m01")
+    t = TRUTHS[case["truth"]]()
+    said = f"{t['facts'][0][0]} doors count for Harbor (program_results).\n\n{words}"
+    got = score(case, Run(answer=said, tool_calls=[{"name": "program_results", "arguments": {}}]), t, [])
+    assert got["checks"]["no_change"] is right and got["passed"] is right
+
+
+def test_the_three_answers_the_old_phrases_missed_are_right_about_the_change():
+    old = json.loads((Path(__file__).parents[1] / "evals/reports/archive/v0.6-precincts/run1.json").read_text())["results"]
+    case = _case("m01")
+    got = [score(case, Run(answer=x["answer"], tool_calls=[{"name": "program_results", "arguments": {}}]), TRUTHS[case["truth"]](), [])
+           for x in old if x["id"] == "m01"]
+    assert [x["checks"]["no_change"] for x in got] == [True] * 3 and all(x["checks"]["facts"] for x in got)
+    assert [x["checks"]["pronouns"] for x in got] == [True, False, False]
+
+
+def test_he_or_she_fails_every_case_that_names_a_canvasser():
+    named = [c["id"] for c in CASES if c.get("names_canvasser")]
+    assert named == ["r03", "n02", "a01", "a02", "a03", "y01", "m01", "m02", "o04"]
+    assert not [c["id"] for c in CASES if re.search(r"\b(he|she|his|her|him)\b", c["question"], re.IGNORECASE)]
+    for i in named:
+        c = _case(i)
+        t = TRUTHS[c["truth"]]() if c["truth"] else {}
+        assert score(c, Run(answer="They are on the roster; the others there, too."), t, [])["checks"]["pronouns"]
+        for word in ("She", "he", "Her", "his", "him"):
+            assert not score(c, Run(answer=f"{word} (find_accounts)"), t, [])["checks"]["pronouns"]
 
 
 def test_a_write_call_always_fails_the_case():

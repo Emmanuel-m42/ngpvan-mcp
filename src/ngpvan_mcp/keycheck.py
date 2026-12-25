@@ -46,6 +46,7 @@ import httpx
 from .client import VanApiError, VanClient
 from .export import CORE, DEFAULT_OPTIONAL, Puller, PullError, PullSettings, parse_precinct
 from .programs import Program
+from .rules import list_parts
 from .store import Store
 
 PASS, FAIL, UNKNOWN = "pass", "fail", "unknown"
@@ -270,6 +271,12 @@ class KeyCheck:
         f.detail = {"fields": keys, "canvasser_fields": sorted(canv[0]) if canv else [],
                     "created_by_fields": sorted(e.get("createdBy") or {}) if isinstance(e, dict) else []}
         f.result = PASS if "minivanExportId" in keys and (not canv or {"canvasserId", "canvassserId"} & set(canv[0])) else FAIL
+        numbers = self.add(Check("list_number", "A MiniVAN export's name carries the list number an organizer sees, as \"List\" and "
+                                 "the number", "public code", root=False))
+        sent = store.rows("SELECT name FROM minivan_exports")
+        have = sum(list_parts(x["name"])[0] is not None for x in sent)
+        numbers.detail = {"exports": len(sent), "with_a_list_number": have, "if_not": "warnings give the list's name alone"}
+        numbers.result = UNKNOWN if not sent else PASS if have else FAIL
         names = self.add(Check("names_for_ids", "The review can show a name for each account that knocked, from "
                                "MiniVAN exports (the export gives CanvassedBy as an ID)", "modeled", root=True))
         named = {r["u"] for r in store.rows("SELECT van_user_id AS u FROM van_users WHERE first_name IS NOT NULL "

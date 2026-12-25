@@ -291,7 +291,7 @@ class Facts:
         x = self.f(uid)
         lists = []
         for e in sorted((self.exports[i] for i in x.exports if i in self.exports), key=lambda e: e["day"])[-10:]:
-            lists.append({"list": e["name"], "date": e["day"], "made_by": self.who(e["created_by"])
+            lists.append({"list": precincts.list_words(e["name"]).removeprefix("list "), "date": e["day"], "made_by": self.who(e["created_by"])
                           if e["created_by"] is not None else None,
                           "with": [self.who(c) for c in e["canvassers"] if c != uid][:8]})
         person = self.roster.person(uid)

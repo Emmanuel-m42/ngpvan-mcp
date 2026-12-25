@@ -55,7 +55,10 @@ keeps current; each result says how fresh it is.
   Its office is only probable; say "probably", from who they walk with, never as a fact.
 - Say things in plain words, never as a field name or value from a result: "its doors don't count", not
   "counts: false" or "not_counted".
-- Refer to people by name, or as "they". Never he, she, his or her: nothing here says which.
+- Refer to people by name, or as "they" and "their". Never he, she, him, his or her, even when a first name seems to
+  tell you or the question says it: nothing in VAN says which. Read your answer over for this before you give it.
+- For a question about one canvasser's doors, call program_results with person set. Its lines, warnings and reasons are
+  that person's alone, so answer with those and leave the rest of the program out.
 - counted_because says why the doors count: how many accounts were made on each office's account page, and
   who was added another way and by whom. Never say everyone's account was made there if anyone was added
   another way.
@@ -158,6 +161,12 @@ def _count_items(result: dict[str, Any]) -> int:
     return sum(len(v) for v in result.values() if isinstance(v, list))
 
 
+# The tools whose results name canvassers.
+NAMES_PEOPLE = {"program_results", "goal_progress", "canvasser_pace", "roster", "find_accounts", "accounts_to_review", "account_card"}
+THEY = ("By name, or they and their. VAN doesn't say anyone's gender, so he, she, him, his or her would be a guess, however the "
+        "first name reads.")
+
+
 class Guard:
     def __init__(self, toolbox: t.Toolbox, audit: AuditLog) -> None:
         self.tb = toolbox
@@ -183,6 +192,8 @@ class Guard:
         except Exception as exc:
             await log("error", error_kind="internal", error=type(exc).__name__)
             raise ToolError("the server hit an unexpected error; the audit log has the details") from None
+        if name in NAMES_PEOPLE:       # said where the names are read, not only in the instructions
+            raw = {"how_to_refer_to_people": THEY} | raw
         result, truncated = _cap(scrub(raw), limits.max_items, limits.max_result_chars)
         await log("ok", items=_count_items(result), truncated=truncated)
         return result
@@ -214,13 +225,15 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
         program: ProgramName = None,
         office: Office = None,
         group_by: Annotated[str, Field(description="none, office, person or day")] = "none",
+        person: Annotated[str | None, Field(description="One canvasser's name or VAN user ID, for a question about them: "
+                                                        "their doors everywhere, by the office that got them")] = None,
     ) -> dict[str, Any]:
         """Doors, contacts and contact rate by a program's confirmed roster accounts over a date range,
-        optionally by office, person or day. A door counts for the office whose precinct it's in. Says what wasn't
+        optionally by office, person or day, or one canvasser's (person). A door counts for the office whose precinct it's in. Says what wasn't
         counted (doors out of target precinct, accounts not yet reviewed, not ours, another program's), what was left out (rolled back, training days), how many accounts in the committee
         are not yet reviewed, and the whole committee's total as context."""
         args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office,
-                "group_by": group_by}
+                "group_by": group_by, "person": person}
         return await guard("program_results", args, t.program_results)
 
     @mcp.tool(annotations=READ)

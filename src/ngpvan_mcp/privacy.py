@@ -122,7 +122,7 @@ def display_name(first: str | None, last: str | None, policy: NamePolicy) -> str
 
 
 # Argument names whose values are personal and get redacted in the audit log.
-SENSITIVE_ARGS = frozenset({"first_name", "last_name", "name", "city", "zip_code", "notes"})
+SENSITIVE_ARGS = frozenset({"first_name", "last_name", "name", "person", "city", "zip_code", "notes"})
 
 
 def mask_args(args: dict[str, Any]) -> dict[str, Any]:

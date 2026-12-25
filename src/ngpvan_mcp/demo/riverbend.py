@@ -323,8 +323,8 @@ AWAY = {(40204, date(2026, 10, 15)): (41, "Harbor"), (40201, date(2026, 10, 15))
         (40302, date(2026, 10, 16)): (10, "Unlisted"), (40304, date(2026, 10, 16)): (14, "Unlisted"),
         (40305, date(2026, 10, 16)): (17, "Unlisted")}
 ALSO_SENT = {(40204, date(2026, 10, 15)): "Harbor"}         # sent that office's list too
-# A list sent by its number shows up in VAN as "List" and the number an organizer sees; the rest have typed names.
-BY_NUMBER = {("Harbor", date(2026, 10, 15), 2): "List 35536745-88712"}
+# The list mostly out of target on Oct 15 (Theo's and Wren's); its number is the one the docs and tests quote.
+MOSTLY_OUT, MOSTLY_OUT_NUMBER = ("Harbor", date(2026, 10, 15), 2), "35536745-88712"
 SLOW = {"tess-lindqvist", "kofi-asante"}
 SEED = 20261022
 
@@ -351,6 +351,11 @@ def _lists(office: str, uids: list[int]) -> list[list[int]]:
 def turf_name(office: str, day: date, i: int = 0) -> str:
     """The name of an office's i-th list of the day. The numbers come round again every four days."""
     return f"{office} turf {day.day % 4 * 3 + i + 1}"
+
+
+def list_number(export_id: int) -> str:
+    """The number an organizer sees for a list, in VAN's form. Made up, one for each list; never the export's own ID."""
+    return f"{35_400_000 + (export_id - 13_000) * 611}-{10_000 + export_id * 7_919 % 90_000}"
 
 
 class _Builder:
@@ -422,11 +427,12 @@ class _Builder:
                      created=synced + timedelta(seconds=i) if synced else None)
             t += timedelta(minutes=waits[i] * step)
 
-    def export(self, day: date, name: str, creator: int, canvassers: list[int], hour: int = 9) -> None:
+    def export(self, day: date, name: str, creator: int, canvassers: list[int], hour: int = 9,
+               number: str | None = None) -> None:
         when = datetime(day.year, day.month, day.day, hour, 30) + timedelta(hours=UTC_OFFSET_HOURS)
         c = BY_UID[creator]
         self.exports.append({
-            "minivanExportId": self.next_export, "name": name,
+            "minivanExportId": self.next_export, "name": f"List {number or list_number(self.next_export)} ({name})",
             "dateCreated": when.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "createdBy": {"userId": creator, "firstName": c["first_name"], "lastName": c["last_name"]},
             "canvassers": [{"canvasserId": u, "firstName": BY_UID[u]["first_name"],
@@ -459,8 +465,8 @@ def _build() -> dict[str, Any]:
             maker = 40210 if office == "Eastside" and day >= date(2026, 10, 12) else ORGANIZER[office]  # Gil is out
             also = [u for (u, d), o in ALSO_SENT.items() if d == day and o == office]
             for i, walkers in enumerate(_lists(office, uids)):
-                b.export(day, BY_NUMBER.get((office, day, i)) or turf_name(office, day, i), maker,
-                         walkers + (also if i == 1 else []))
+                b.export(day, turf_name(office, day, i), maker, walkers + (also if i == 1 else []),
+                         number=MOSTLY_OUT_NUMBER if (office, day, i) == MOSTLY_OUT else None)
             base = {"Northside": 0, "Eastside": 10, "Harbor": 20}[office]
             for uid in uids:
                 person = BY_UID[uid]["person"]

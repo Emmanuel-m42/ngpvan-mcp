@@ -49,8 +49,8 @@ many of those there are. It doesn't guess.
 What if a door is in a precinct that's on nobody's list? It's **out of target precinct**. It doesn't count for anyone,
 and the system says so, once for each list each day:
 
-> Most of list 35536745-88712 is out of target precinct: 120 of 187 doors, Oct 15, in precincts 510 and 511. Knocked by
-> Theo Brandt 62 and Wren Oduya 58. They don't count.
+> Most of list 35536745-88712 (Harbor turf 12) is out of target precinct: 120 of 187 doors, Oct 15, in precincts 510 and
+> 511. Knocked by Theo Brandt 62 and Wren Oduya 58. They don't count.
 >
 > Update the tracker to include these precincts, or speak with the organizers to make sure only target precincts are
 > knocked.

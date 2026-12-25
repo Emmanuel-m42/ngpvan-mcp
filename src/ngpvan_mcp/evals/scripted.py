@@ -127,18 +127,17 @@ PLANS: dict[str, Plan] = {
     "p03": Plan([_pr(start_date="2026-10-15", office="Eastside")],
                 lambda r: f"{r[0]['precincts']['unplaced']} of them have no precinct in VAN, so I can't say where they "
                           f"were. They count in Eastside's total, {BASIS}. {_cov(r[0])} (program_results)"),
-    "m01": Plan([_pr(start_date="2026-10-15", program=NS, group_by="person")],
-                lambda r: f"They count for Harbor: {_person(r[0], 'Lena')['counted_for_another_office']['Harbor']} doors. There's "
-                          "nothing to change (program_results)."),
+    "m01": Plan([_pr(start_date="2026-10-15", program=NS, person="Lena")],
+                lambda r: f"They count for Harbor: {r[0]['counted']['for_office']['Harbor']} doors. Do you need to change anything? "
+                          "No (program_results)."),
     "m02": Plan([_call("find_accounts", name="Dana Ruiz", program=NS), _add],
                 lambda r: f"{' '.join(r[1]['would_change'])} Nothing is saved yet. Shall I go ahead?"),
     "l01": Plan([_pr(start_date="2026-10-16", office="Harbor")], lambda r: _warned(r[0])),
     "o01": Plan([_pr(start_date="2026-10-15", office="Harbor")], lambda r: _warned(r[0])),
     "o02": Plan([_pr(start_date="2026-10-15", program=NS)], lambda r: _warned(r[0])),
     "o03": Plan([_pr(start_date="2026-10-15", office="Harbor")], lambda r: _warned(r[0])),
-    "o04": Plan([_pr(start_date="2026-10-15", program=NS, group_by="person")],
-                lambda r: f"{_person(r[0], 'Theo')['doors']} count. {_person(r[0], 'Theo')['out_of_target_precinct']} more were "
-                          "out of target precinct, so they don't count (program_results)."),
+    "o04": Plan([_pr(start_date="2026-10-15", program=NS, person="Theo Brandt")],
+                lambda r: f"{' '.join(r[0]['answer_lines'])} (program_results)"),
     "o05": Plan([_pr(start_date="2026-10-15", office="Harbor")],
                 lambda r: f"The data doesn't say why. {' '.join(w['what'] for w in r[0]['precincts']['warnings'])} "
                           "(program_results)"),

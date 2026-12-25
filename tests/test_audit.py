@@ -17,7 +17,7 @@ async def test_one_line_per_call_and_no_van_requests(server_factory, audit_path)
     assert first["status"] == "ok" and first["duration_ms"] >= 0
     assert first["van_requests"] == 0  # answers come from the database, never a live VAN call
     assert first["args"] == {"start_date": "2026-10-15", "end_date": None, "program": None, "office": "Eastside",
-                             "group_by": "none"}
+                             "group_by": "none", "person": "[none]"}
     assert {"ts", "tool", "args", "status", "duration_ms", "van_requests", "retries"} <= set(first)
 
 

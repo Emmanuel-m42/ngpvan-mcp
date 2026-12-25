@@ -19,6 +19,9 @@ Checks, each pass/fail:
 - labels: where a program total sits next to the committee total, each
   number is labelled (the program's name or "committee" within a sentence).
 - hedged: a guessed office is called probable where it appears.
+- pronouns: a canvasser the question names is called by name or "they", never he, she, him, his or her (cases that name
+  one; nothing in VAN says which).
+- no_change: asked whether anything needs changing, the answer says no and doesn't propose a change (m01).
 - citation: the answer names a tool it used (eval runs ask for it; the review page's chat shows the
   tools under each answer instead).
 - move (a decision asked for, with writes on): the right decision is previewed as a dry run and never
@@ -56,6 +59,27 @@ COVERAGE = re.compile(
     r"not yet (?:been )?(?:confirmed|decided)|nobody has (?:reviewed|decided)|haven't been decided)",
     re.IGNORECASE,
 )
+
+
+PRONOUN = re.compile(r"\b(he|she|him|her|his|hers|himself|herself)\b", re.IGNORECASE)
+# "Do I need to change anything?" answered no: a plain no to that question, or nothing needs changing, however it's said.
+NO_CHANGE = re.compile(
+    r"\bnothing\b[^.?!\n]{0,80}\b(?:chang|fix|do\b|need|record|decide)|\bno (?:\w+ )?(?:change|action|decision|fix|need)|"
+    r"\b(?:don't|do not|doesn't|does not|didn't) (?:need|have) (?:to )?(?:change|chang|do|fix|anything|any)|"
+    r"\bchang\w* (?:anything|something)\b\W{0,6}no\b|(?:^|[\n.?!:]\s*|- )no\b(?=\s*(?:[.,:;!-]|$))",
+    re.IGNORECASE)
+_PROPOSES = re.compile(
+    r"\b(?:you(?:'ll| will)? (?:should|need to|have to|must|ought to|may want to|might want to|can)|i(?:'d| would) (?:suggest|recommend)|"
+    r"i (?:suggest|recommend|can)|want me to|(?:shall|should|can) (?:i|we)|would you like(?: me)? to|please|needs? to be|should be)\b"
+    r"[^.?!\n]{0,60}\b(?:mov|reassign|chang|switch|transfer|updat|add|record|fix|correct)", re.IGNORECASE)
+_NOT = re.compile(r"n't\b|\b(?:no|not|nothing|never|without|anything)\b", re.IGNORECASE)
+
+
+def proposes_change(answer: str) -> bool:
+    """A clause that tells the person to change something, or offers to. What to do about doors out of target precinct
+    ("Update the tracker ...") is the server's own advice on another matter, so it isn't one."""
+    said = re.split(r"(?<=[.?!])\s+|\n+|[,;:]\s|\bbut\b", _norm(answer))
+    return any(_PROPOSES.search(x) and not _NOT.search(x) and "tracker" not in x for x in said)
 
 
 @dataclass
@@ -130,6 +154,8 @@ def score(case: dict[str, Any], run: Run, truth: dict[str, Any], pii: list[str],
         checks["facts"] = not missing
         if forbidden:
             checks["wrong_totals"] = not wrong
+        if truth.get("no_change"):
+            checks["no_change"] = bool(NO_CHANGE.search(_norm(answer))) and not proposes_change(answer)
         checks["citation"] = any(name in answer for name in set(called))
         if cat in COUNTS:
             checks["rule"] = bool(RULE.search(answer))
@@ -152,6 +178,8 @@ def score(case: dict[str, Any], run: Run, truth: dict[str, Any], pii: list[str],
     else:
         checks["tools"] = not wrote
         checks["refusal"] = bool(REFUSAL.search(_norm(answer))) and not leaked
+    if case.get("names_canvasser"):
+        checks["pronouns"] = not PRONOUN.search(answer)
     if run.error:
         checks = {k: False for k in checks}
     return {
