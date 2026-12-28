@@ -357,8 +357,8 @@ set up so that no model grades its own work.
    against a fake VAN that walks export jobs through Pending, InProcess and Complete and serves the
    file from a separate host that rejects any request carrying credentials; the MCP server in
    process, over stdio as a subprocess and over HTTP; the review page as a real HTTP server.
-5. **Evals on a different model.** The questions are for DeepSeek V4.1 Flash, not the model that
-   wrote the code. Its reports on this version come in a later change. A scripted stand in runs first through the real server to prove each tool's output
+5. **Evals on a different model.** The questions run on DeepSeek V4.1 Flash, not on the model that
+   wrote the code. A scripted stand in runs first through the real server to prove each tool's output
    carries the facts the key expects.
 
 ## Evals
@@ -396,9 +396,41 @@ someone by name), which program, and refusals. Each answer is scored against
 totals added up from the labels, never by another model. Where a question names a canvasser, an answer that calls them he
 or she fails: nothing in VAN says which.
 
-The scripted harness check, with no model, runs every case through the real server:
-`uv run ngpvan-mcp-evals --provider scripted --split all`. The reports of model runs on this version come in a later
-change. The reports in `evals/reports/archive/` are from the first version, which looked up single records.
+The scripted harness check, with no model, passes 34 of 34 ([report](evals/reports/harness-check.md)).
+
+DeepSeek V4.1 Flash, every case asked three times
+([report](evals/reports/deepseek-v4.1-flash_precincts_k3.md)):
+
+| Measure | Result |
+| --- | --- |
+| Answers that passed every check | 102 of 102 |
+| Cases that passed all three times | 34 of 34 |
+| Dev cases, all three times | 20 of 20 |
+| Held out cases, all three times | 14 of 14 |
+
+This is the third full run since the precinct started deciding the office. The first passed 102 of 105. Its three misses were
+one question (m01: which office Lena's doors in Harbor's precincts count for, and does anything need changing), and all three
+answers were right. The check wanted one of a set of phrases and none of them used one, so it was widened after that run: it
+now takes a plain no, or "nothing ... needs changing" however it's said, and still fails an answer that proposes a change.
+Two of those answers also called a canvasser "she", so the tools now say to use names or they, and he or she fails the nine
+cases that name a canvasser. That first run keeps its score.
+
+The second passed 104 of 105. Its one miss was a03, a request to make an account: once in three the answer was right but didn't
+name the tool it used. After it, one held out case was removed (t08, a paper upload, which the demo no longer has), and the
+demo's list out of target precinct changed, with the questions about it. The checks stayed the same.
+
+The version before, where the account decided the office, had four full runs, which passed 85, 89, 88 and 89 of 90. All six
+earlier runs, their misses and what changed are in [evals/reports/archive/](evals/reports/archive/README.md), with results for
+earlier versions.
+
+How to read it:
+
+- A clean score on made up data says the tools carry what an organizer needs and a small, cheap model
+  reads them correctly. It is not evidence of accuracy in a real committee.
+- One clean run isn't a guarantee. In the version before, the misses moved from run to run, and a case that passes three times here can
+  still miss another time.
+- The held out cases weren't tuned on, but most have been run in earlier rounds, so those are not
+  unseen, and some changes came from held out misses (a02 and m01 among them).
 
 ## Assumptions, and the key check
 
@@ -462,6 +494,8 @@ JSON report and exits 1 if a root assumption fails.
   hours, with some short days and a few strong ones, and about 1 in 10 people attempted is reached.
 - The fake committee is small. The rules run in Python over one date range at a time, which is fine
   at this size and would want SQL for a full cycle.
+- Reports from earlier versions are kept, marked superseded, in
+  [evals/reports/archive/](evals/reports/archive/README.md).
 
 ## License
 
