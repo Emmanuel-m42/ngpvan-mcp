@@ -233,3 +233,18 @@ def test_apply_needs_a_reviewer_and_reason(demo_db, programs):
     plan = r.plan_decision(s, _ns(programs), "maybe", [48802])
     with pytest.raises(r.DecisionError, match="reviewer and a reason"):
         r.apply_decision(s, plan, " ", "Gil M.", via="test")
+
+
+def test_coverage_counts_match_the_labels(store, ctb, programs):
+    ns = _ns(programs)
+    assert r.coverage(store, ns)["not_yet_reviewed"] == tr.unreviewed("initial")
+    assert r.coverage(ctb.store, ns)["not_yet_reviewed"] == tr.unreviewed("curated")
+    assert r.coverage(store, ns)["people_with_no_account_yet"] == ["Rosa Fenwick"]
+
+
+def test_a_confirm_token_always_comes_through_the_privacy_scrub_whole():
+    from ngpvan_mcp.privacy import scrub
+
+    plan = {"ops": [], "program": rb.NS}
+    made = {r.token(str(i).encode(), plan, "x", "y") for i in range(5000)}      # 1 in 70 hex tokens looked like a phone number
+    assert len(made) == 5000 and all(scrub(x) == x and x.isalpha() for x in made)

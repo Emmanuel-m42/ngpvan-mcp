@@ -15,6 +15,7 @@ Two layers, both in code, neither relying on the model's good behaviour:
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from typing import Any, Literal
 
 NamePolicy = Literal["full", "initial", "none"]
@@ -24,6 +25,9 @@ NamePolicy = Literal["full", "initial", "none"]
 PII_KEYS = frozenset(
     k.lower()
     for k in (
+        "vanId",
+        "van_id",
+        "van_ids",
         "phones",
         "phone",
         "phoneNumber",
@@ -41,6 +45,11 @@ PII_KEYS = frozenset(
         "unitNo",
         "zipOrPostalCode",
         "geoLocation",
+        "lat",
+        "lon",
+        "latitude",
+        "longitude",
+        "points",
         "preview",
         "dateOfBirth",
         "dob",
@@ -113,8 +122,9 @@ def display_name(first: str | None, last: str | None, policy: NamePolicy) -> str
     return first or None
 
 
-# Argument names whose values are personal and get redacted in the audit log.
-SENSITIVE_ARGS = frozenset({"first_name", "last_name", "name", "city", "zip_code", "notes"})
+# Argument names whose values are personal and get redacted in the audit log. `reviewer` isn't one: the log is there to
+# say who decided. A `reason` is free text that can name anyone, and the decision log has it.
+SENSITIVE_ARGS = frozenset({"first_name", "last_name", "name", "person", "city", "zip_code", "notes", "reason"})
 
 
 def mask_args(args: dict[str, Any]) -> dict[str, Any]:
@@ -126,6 +136,17 @@ def mask_args(args: dict[str, Any]) -> dict[str, Any]:
         else:
             out[key] = scrub(value)
     return out
+
+
+def mask_typed(args: dict[str, Any], known: Collection[str]) -> dict[str, Any]:
+    """A call's arguments with any text that isn't expected there kept only as its length, since a name can be typed into
+    an office or a date. `known` is the words that are expected, in lower case. The reviewer is kept, and `mask_args`
+    does the ones that are always personal."""
+    def kept(key: str, value: Any) -> bool:
+        return (not isinstance(value, str) or key == "reviewer" or key in SENSITIVE_ARGS or value.strip().lower() in known
+                or re.fullmatch(r"\d{4}-\d\d-\d\d", value) is not None)
+
+    return {k: v if kept(k, v) else _redacted(v) for k, v in args.items()}
 
 
 def _redacted(value: Any) -> str:

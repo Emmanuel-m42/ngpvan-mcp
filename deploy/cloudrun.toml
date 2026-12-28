@@ -1,13 +1,19 @@
-# Settings baked into the container image. Credentials come from Secret
-# Manager through environment variables set by Cloud Run (see infra/).
+# A sketch that can't be deployed as it is: with no [[programs]] here the server
+# stops at the start and says so. Before building, add yours, a job that runs
+# the puller, and the database it fills, mounted at the store path
+# (infra/README.md). Credentials come from Secret Manager through environment
+# variables set by Cloud Run.
 [van]
 database_mode = 1
+
+[store]
+path = "/data/van.sqlite"
 
 [privacy]
 names = "initial"
 
 [writes]
-apply_canvass_response = false
+record_roster_decision = false
 
 [limits]
 requests_per_second = 5.0

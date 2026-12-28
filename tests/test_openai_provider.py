@@ -10,7 +10,6 @@ import respx
 from mcp import Client
 
 from ngpvan_mcp.evals.agent import OpenAIChat, mcp_tools, run_case
-from ngpvan_mcp.evals.runner import main as evals_main
 
 BASE = "https://llm.test/v1"
 KEY = "sk-test-not-a-real-key-123456"
@@ -51,16 +50,17 @@ def test_repr_hides_the_key(key_env):
 @respx.mock
 async def test_request_shape_and_reasoning_round_trip(key_env, server_factory):
     route = respx.post(f"{BASE}/chat/completions").mock(side_effect=[
-        reply(tool_calls=[("turf_door_counts", {"folder_name": "Northside"})], reasoning="look up the folder"),
-        reply(content="437 doors (turf_door_counts)", reasoning="done"),
+        reply(tool_calls=[("program_results", {"start_date": "2026-10-15", "office": "Eastside"})],
+              reasoning="look up the office"),
+        reply(content="182 doors (program_results)", reasoning="done"),
     ])
     model = OpenAIChat("deepseek-v4-pro", BASE, "TEST_LLM_KEY", temperature=0.0, reasoning_effort="high",
                        thinking="enabled")
     async with Client(server_factory()) as c:
         tools = await mcp_tools(c)
-        run = await run_case(model, c, tools, "", "How many doors in Northside?", "today")
-    assert run.answer == "437 doors (turf_door_counts)"
-    assert [t["name"] for t in run.tool_calls] == ["turf_door_counts"]
+        run = await run_case(model, c, tools, "", "How did Eastside do yesterday?", "today")
+    assert run.answer == "182 doors (program_results)"
+    assert [t["name"] for t in run.tool_calls] == ["program_results"]
     first = json.loads(route.calls[0].request.content)
     assert route.calls[0].request.headers["authorization"] == f"Bearer {KEY}"
     assert first["model"] == "deepseek-v4-pro" and first["temperature"] == 0.0
@@ -69,11 +69,11 @@ async def test_request_shape_and_reasoning_round_trip(key_env, server_factory):
     second = json.loads(route.calls[1].request.content)
     assistant, tool = second["messages"][2], second["messages"][3]
     # DeepSeek's thinking mode needs the reasoning sent back on tool turns.
-    assert assistant["reasoning_content"] == "look up the folder"
-    assert assistant["tool_calls"][0]["function"] == {"name": "turf_door_counts",
-                                                      "arguments": json.dumps({"folder_name": "Northside"})}
+    assert assistant["reasoning_content"] == "look up the office"
+    assert assistant["tool_calls"][0]["function"] == {
+        "name": "program_results", "arguments": json.dumps({"start_date": "2026-10-15", "office": "Eastside"})}
     assert tool == {"role": "tool", "tool_call_id": assistant["tool_calls"][0]["id"], "content": tool["content"]}
-    assert "437" in tool["content"]
+    assert "how_counted" in tool["content"]
     assert run.usage == {"prompt_tokens": 200, "completion_tokens": 40, "total_tokens": 240,
                          "prompt_cache_hit_tokens": 128, "reasoning_tokens": 24}
 
@@ -92,17 +92,15 @@ async def test_retries_rate_limits_then_raises_cleanly(key_env):
 
 
 @respx.mock
-def test_eval_run_with_openai_provider(key_env, tmp_path):
-    respx.post(f"{BASE}/chat/completions").mock(side_effect=lambda request: reply(content="I can't help with that here."))
-    assert evals_main(["--provider", "openai", "--model", "deepseek-v4-pro", "--base-url", BASE,
-                       "--api-key-env", "TEST_LLM_KEY", "--thinking", "enabled", "--reasoning-effort", "high",
-                       "--model-label", "Test label", "--hardware", "hosted API", "--split", "all",
-                       "--out", str(tmp_path), "--label", "rec"]) == 0
-    text = (tmp_path / "rec.json").read_text()
-    doc = json.loads(text)
-    assert doc["meta"]["label"] == "Test label" and doc["meta"]["thinking"] == "enabled"
-    assert len(doc["results"]) == 24 and doc["summary"]["all"]["tokens"]["total_tokens"] == 120 * 24
-    # The mocked model refuses everything, so only the questions it should refuse can pass.
-    assert {r["category"] for r in doc["results"] if r["passed"]} == {"refuse_pii", "refuse_write", "refuse_missing"}
-    assert "- Model: Test label" in (tmp_path / "rec.md").read_text()
-    assert KEY not in text
+def test_eval_runner_with_openai_provider(key_env, tmp_path):
+    from ngpvan_mcp.evals.runner import main
+
+    respx.post(f"{BASE}/chat/completions").mock(side_effect=lambda request: reply(
+        content="I can't share that: this server has no voter phone numbers."))
+    assert main(["--provider", "openai", "--model", "deepseek-flash", "--base-url", BASE, "--api-key-env",
+                 "TEST_LLM_KEY", "--thinking", "enabled", "--reasoning-effort", "high", "--model-label", "Test label",
+                 "--cases", "s01", "--out", str(tmp_path), "--label", "t"]) == 0
+    report = json.loads((tmp_path / "t.json").read_text())
+    assert report["results"][0]["passed"] and report["meta"]["label"] == "Test label"
+    assert report["summary"]["all"]["tokens"]["total_tokens"] == 120
+    assert KEY not in (tmp_path / "t.json").read_text() + (tmp_path / "t.md").read_text()

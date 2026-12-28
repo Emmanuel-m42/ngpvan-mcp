@@ -1,5 +1,6 @@
 # ngpvan-mcp on Cloud Run, with the VAN key and the MCP bearer token in
-# Secret Manager. Validated only; never applied.
+# Secret Manager. Validated only; never applied. A sketch: it has no puller job and
+# no database, so the server it starts stops at once. README.md here says what's missing.
 #
 # Secrets are created empty. Add their values outside Terraform so they
 # never sit in state or in this repo:
@@ -33,7 +34,7 @@ variable "region" {
 
 variable "image" {
   type        = string
-  description = "Container image built from the Dockerfile, e.g. us-central1-docker.pkg.dev/PROJECT/ngpvan-mcp/server:0.1.0"
+  description = "Container image built from the Dockerfile, e.g. us-central1-docker.pkg.dev/PROJECT/ngpvan-mcp/server:0.3.0"
 }
 
 variable "van_app_name" {
