@@ -221,8 +221,19 @@ def test_a_precinct_list_that_cant_be_used_is_refused_and_says_why(tmp_path, kw,
 # -- the answer key is its own --------------------------------------------------------------
 
 
+def _loaded_by(*modules: str) -> set[str]:
+    """Everything a fresh Python loads for these modules of ours."""
+    code = "import sys\n" + "".join(f"import ngpvan_mcp.{m}\n" for m in modules) + "print(*sys.modules)"
+    return set(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split())
+
+
+def test_the_counting_layer_loads_no_server_and_only_the_puller_needs_httpx():
+    plain = _loaded_by("store", "rules", "roster", "accounts", "precincts", "programs", "strays", "facts", "demo.riverbend")
+    assert "ngpvan_mcp.roster" in plain and not plain & {"httpx", "mcp"}
+    every = plain | _loaded_by("export", "demo.build", "demo.fake_van")
+    assert "httpx" in every and not every & {f"ngpvan_mcp.{m}" for m in ("tools", "server", "config", "cli")}
+
+
 def test_the_answer_key_loads_none_of_the_counting_code():
-    code = ("import sys, ngpvan_mcp.evals.truth\n"
-            "print(*sorted(m for m in sys.modules if m.startswith('ngpvan_mcp.')))")
-    got = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split()
+    got = [m for m in _loaded_by("evals.truth") if m.startswith("ngpvan_mcp.")]
     assert not Tally(got) - Tally(["ngpvan_mcp.demo", "ngpvan_mcp.demo.riverbend", "ngpvan_mcp.evals", "ngpvan_mcp.evals.truth"])

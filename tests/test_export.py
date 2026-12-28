@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
 
@@ -149,6 +150,40 @@ async def test_a_file_that_wont_download_records_the_failure_and_the_next_pull_g
     assert store.one("SELECT count(*) AS n FROM contacts")["n"] == 0
     whole = await _puller(fake, Store(tmp_path / "other.sqlite")).pull()
     assert (await _puller(fake, store).pull()).rows == whole.rows > 0
+
+
+async def test_a_row_with_no_contact_id_fails_the_pull_and_names_the_line(tmp_path):
+    def blank_id(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=f"{PUBLIC_HEADER}\n,100001,14,40101,{riverbend.COMMITTEE_ID},40101,"
+                                        "10/03/2026 02:15 PM,10/03/2026,14,2,1,\n")
+
+    fake = FakeVan(now=riverbend.PULL_TIMES[0])
+    store = Store(tmp_path / "db.sqlite")
+    puller = _puller(fake, store)
+    puller.download = httpx.AsyncClient(transport=httpx.MockTransport(blank_id))
+    with pytest.raises(PullError, match="line 2 of the ContactHistory export has no ContactsContactID"):
+        await puller.pull()
+    assert store.one("SELECT status FROM pulls")["status"] == "failed" and store.cursor("ContactHistory") is None
+    assert store.one("SELECT count(*) AS n FROM contacts")["n"] == 0
+
+
+@pytest.mark.parametrize("error", [TypeError("an answer in a shape nobody planned for"), asyncio.CancelledError()],
+                         ids=["unexpected", "stopped"])
+async def test_a_pull_that_ends_any_other_way_isnt_left_running(tmp_path, error):
+    fake = FakeVan(now=riverbend.PULL_TIMES[0])
+    store = Store(tmp_path / "db.sqlite")
+    puller = _puller(fake, store)
+
+    async def breaks(s: float) -> None:
+        raise error
+
+    puller.sleep = breaks
+    with pytest.raises(type(error)):
+        await puller.pull()
+    pull = store.one("SELECT * FROM pulls")
+    assert pull["status"] == "failed" and pull["message"].startswith(type(error).__name__)
+    assert store.cursor("ContactHistory") is None
+    assert (await _puller(fake, store).pull()).rows > 0
 
 
 async def test_download_never_carries_van_credentials(tmp_path):

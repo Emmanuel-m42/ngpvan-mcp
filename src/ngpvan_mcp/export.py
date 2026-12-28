@@ -148,6 +148,8 @@ def parse_contact_history(text: str, deletion_types: set[int], optional: dict[st
                 row[name] = _int(value)
             else:
                 row[name] = value
+        if row.get("contact_id") is None:       # nothing to match a later version of it to, so it would count twice
+            raise ExportFormatError(f"line {reader.line_num} of the ContactHistory export has no ContactsContactID")
         row["deleted"] = row.get("change_type_id") in deletion_types
         rows.append(row)
     return rows, [h.strip() for h in header]
@@ -400,10 +402,12 @@ class Puller:
                                    files_expire=expiry, columns=columns, message=job.get("message"),
                                    at=_iso(self.clock()))
             return PullResult(pull_id, job_id, _iso(start), _iso(end), total, dels, len(files), columns)
-        except (VanApiError, PullError, ExportFormatError, httpx.HTTPError, KeyError, ValueError) as exc:
+        except BaseException as exc:             # stopped by a person too, so no pull is left looking like it's running
             self.store.finish_pull(pull_id, status="failed", job_id=job_id, message=f"{type(exc).__name__}: {exc}"[:300],
                                    at=_iso(self.clock()))
-            raise PullError(f"pull failed: {exc}") from exc
+            if isinstance(exc, (VanApiError, PullError, ExportFormatError, httpx.HTTPError, KeyError, ValueError)):
+                raise PullError(f"pull failed: {exc}") from exc
+            raise
 
     async def _wait(self, job_id: int) -> dict[str, Any]:
         waited = 0.0
