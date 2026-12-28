@@ -1,0 +1,25 @@
+"""A program with one office: every account its prefix picks is that office's, so its doors have an office to count for."""
+
+from __future__ import annotations
+
+from ngpvan_mcp import roster as r
+from ngpvan_mcp.demo import riverbend as rb
+from ngpvan_mcp.demo.build import demo_store_path
+from ngpvan_mcp.store import Store
+
+
+def test_a_program_with_one_office_gives_every_prefix_account_and_its_doors_that_office(programs):
+    s = Store(demo_store_path("standard"), read_only=True)
+    lakeline = programs[1]
+    ro = r.Roster(s, lakeline, rule=rb.LL_RULE)
+    assert lakeline.offices == ("Lakeline",) and ro.by_rule
+    assert {ro.person(u)["office"] for u in ro.by_rule} == {"Lakeline"}
+    doors = [a for a in r.Counter(s, programs).classify(rb.LL, "2026-09-01", "2026-10-31") if a.counted]
+    assert {a.row["canvassed_by"] for a in doors} <= ro.by_rule and {a.office for a in doors} == {"Lakeline"}
+    s.close()
+
+
+def test_a_program_with_several_offices_leaves_a_prefix_account_without_one(store, programs):
+    ro = r.Roster(store, programs[0], rule={"prefix": "NSF_"})
+    assert len(programs[0].offices) > 1 and ro.by_rule
+    assert all(ro.person(u)["office"] is None for u in ro.by_rule)
