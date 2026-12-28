@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter as Tally
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
@@ -99,6 +99,21 @@ def load(store: Store, program: Program, rows: Iterable[dict[str, Any]], *, by: 
             store, {"action": "accounts", "program": program.name, "van_user_ids": [a["van_user_id"] for a in added],
                     "ops": ops, "would_change": words, "warnings": []}, "made on the offices' account pages", by, via)
     return out
+
+
+def load_file(store: Store, programs: Sequence[Program], rows: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Load a record that can cover several programs: its `program` column says whose each row is, and one program needs
+    none. Every row is read before any is saved, and all of it is saved or none. Returns `load`'s answer for each program."""
+    names = {p.name: p for p in programs}
+    by: dict[str, list[dict[str, Any]]] = {}
+    for i, row in enumerate(rows, 1):
+        name = row.get("program") or (programs[0].name if len(programs) == 1 else "")
+        if name not in names:
+            raise AccountRecordError(f"row {i}: the program column must be one of {', '.join(names)}, not {name!r}")
+        _read(names[name], i, row)
+        by.setdefault(name, []).append(row)
+    with store.tx():
+        return {name: load(store, names[name], mine) for name, mine in by.items()}
 
 
 # -- how each account got on the roster ----------------------------------------

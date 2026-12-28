@@ -189,6 +189,7 @@ class Store:
         # The page answers on several threads over one connection. Without this, one thread's read could land inside
         # another's half done decision, or end its transaction.
         self.lock = threading.RLock()
+        self._in_tx = False
         if read_only:
             if not self.path.exists():
                 raise FileNotFoundError(f"no database at {self.path}; run ngpvan-mcp-pull first")
@@ -213,8 +214,17 @@ class Store:
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
-        with self.lock, self.db:
-            yield self.db
+        """All of it is saved, or none. One opened inside another is part of it, so several loads can be one."""
+        with self.lock:
+            if self._in_tx:
+                yield self.db
+                return
+            self._in_tx = True
+            try:
+                with self.db:
+                    yield self.db
+            finally:
+                self._in_tx = False
 
     def now(self) -> str:
         """The time a decision is logged with: the real one, or the demo's own day."""
