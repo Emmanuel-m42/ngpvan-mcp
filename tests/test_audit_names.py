@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import re
 
+import pytest
 from mcp import Client
 
 from ngpvan_mcp import roster
+from ngpvan_mcp.audit import AuditLog
 from ngpvan_mcp.config import Config
 from ngpvan_mcp.demo import riverbend as rb
+from ngpvan_mcp.review import Review
 from ngpvan_mcp.roster import DecisionError
+from ngpvan_mcp.store import Store
 
 from .conftest import read_audit
 
@@ -84,3 +88,41 @@ async def test_a_saved_decision_is_logged_by_its_number(server_factory, audit_pa
     first, last = read_audit(audit_path)
     assert "saved_decision" not in first and last["saved_decision"] == saved["decision_id"]
     assert last["args"]["reviewer"] == "Gil Moreno" and last["args"]["reason"] == f"[redacted, {len(SAY['reason'])} chars]"
+
+
+@pytest.fixture
+def review(demo_db, programs, audit_path):
+    store = Store(demo_db)
+    yield Review(store, programs, Config(audit_log=None), AuditLog(audit_path), "Gil Moreno", True)
+    store.close()
+
+
+def test_the_chats_calls_are_logged_like_any_others(review, audit_path):
+    p, chat = review.programs[0], review.chat
+    sid, s = chat.session(None)
+    chat.ask(sid, p, "How did Eastside do yesterday?")
+    (card,) = chat.review(sid, p, 48802, "ours", "Eastside")
+    chat.confirm(sid, s.items.index(card), True)
+    lines = read_audit(audit_path)
+    assert [x["tool"] for x in lines] == ["review_chat:program_results", f"review_chat:{WRITE}", f"review_chat:{WRITE}"]
+    assert lines[-1]["saved_decision"] and lines[-1]["args"]["reviewer"] == "Gil Moreno"
+
+
+def test_a_page_decision_says_who_decided(review, audit_path):
+    form = {"action": ["not_ours"], "uid": ["48802"], "reason": ["Dana left"]}
+    tok = re.search(r'name="token" value="(\w+)"', review.preview(0, review.programs[0], form)).group(1)
+    assert review.apply(0, review.programs[0], form | {"token": [tok]})[0]
+    (line,) = read_audit(audit_path)
+    assert line["args"]["reviewer"] == "Gil Moreno" and line["saved_decision"] and "Dana" not in audit_path.read_text()
+
+
+def test_the_review_page_can_log_to_stderr_too(monkeypatch, tmp_path):
+    from ngpvan_mcp import cli
+    from ngpvan_mcp import review as page
+
+    got = {}
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(page, "serve", lambda *a, **k: got.update(audit=a[3]))
+    (tmp_path / "c.toml").write_text('[audit]\npath = "stderr"\n')
+    assert cli.review_main(["--demo", "--config", "c.toml"]) == 0
+    assert got["audit"].stream is not None and not (tmp_path / "stderr").exists()

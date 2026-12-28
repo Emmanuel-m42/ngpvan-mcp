@@ -3,7 +3,9 @@ cards, whatever wider counts the model looked at on the way."""
 
 from __future__ import annotations
 
+import html as h
 import json
+import re
 
 import pytest
 
@@ -13,6 +15,7 @@ from ngpvan_mcp.config import Config
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path
 from ngpvan_mcp.evals import truth as tr
+from ngpvan_mcp.review import Review
 from ngpvan_mcp.server import NAMES_PEOPLE, THEY
 from ngpvan_mcp.store import Store
 from ngpvan_mcp.tools import Toolbox, ToolInputError
@@ -85,3 +88,83 @@ async def test_every_tool_that_names_people_says_how_to_refer_to_them(tb, progra
             assert name in NAMES_PEOPLE
             got = json.loads((await client.call_tool(name, args | {"program": rb.NS})).content[0].text)
             assert next(iter(got.items())) == ("how_to_refer_to_people", THEY)
+
+
+# -- the chat, with a model that looks at the whole program first --------------------
+
+
+class Wide:
+    """A model that answers from the calls it's given, however wide they are."""
+    def __init__(self, *calls):
+        self.calls = calls
+
+    async def chat(self, messages, tools):
+        if messages[-1]["role"] == "user":
+            return {"content": "", "tool_calls": [{"id": str(i), "name": n, "arguments": a} for i, (n, a) in enumerate(self.calls)]}
+        return {"content": "Here it is.", "tool_calls": []}
+
+
+ALL = ("program_results", {"start_date": DAY, "group_by": "person"})
+REVIEW = ("accounts_to_review", {})
+
+
+@pytest.fixture
+def ask(store, programs):
+    chat = Review(store, programs, Config(audit_log=None), AuditLog(None), "Gil M.", True).chat
+
+    def go(q, *calls):
+        chat.model = Wide(*calls)
+        sid, _ = chat.session(None)
+        out = h.unescape(chat.render(0, chat.ask(sid, programs[0], q)))
+        because = re.search(r"<p class=because>(.*?)</p>", out)
+        return out, re.sub(r"<[^>]+>|\s?\u2197\ufe0e", "", because.group(1)) if because else None
+    return go
+
+
+def _cards(out: str) -> tuple[list[str], list[str]]:
+    page = re.sub(r"(?s)<details.*?</details>", "", out)
+    return re.findall(r"walked by ([A-Z]\w+)", page), re.findall(r"Is (\w+) yours\?", page)
+
+
+@pytest.mark.parametrize("calls", [(ALL,), (ALL, REVIEW), (("program_results", {"start_date": DAY, "office": "Eastside"}),),
+                                   (("program_results", {"start_date": DAY, "person": "Lena"}), ALL)])
+def test_asked_about_lena_nobody_elses_warnings_or_cards_show(ask, calls):
+    out, because = ask("How many doors did Lena knock yesterday and which office got them?", *calls)
+    assert _cards(out) == ([], [])
+    assert because == ("Counted because their account was made on Eastside's account page, and the doors are in Eastside's and Harbor's "
+                       "precincts, except 1 with no precinct in VAN, which counts for the account's office")
+
+
+def test_asked_about_someone_with_a_warning_only_theirs_shows(ask):
+    out, because = ask("how many doors did theo knock yesterday?", ALL, REVIEW)
+    assert _cards(out) == (["Theo"], []) and because is None                  # none of theirs count that day
+
+
+def test_asked_about_a_stray_only_their_card_shows_and_nothing_is_said_to_count(ask):
+    out, because = ask("How many doors did Dana Ruiz knock yesterday?", ALL, REVIEW)
+    assert _cards(out) == ([], ["Dana"]) and because is None
+
+
+def test_a_follow_up_with_no_name_is_about_the_person_the_model_looked_up(ask):
+    out, because = ask("And which office got those?", ("program_results", {"start_date": DAY, "person": "Lena"}), ALL)
+    assert _cards(out) == ([], []) and "their account was made on Eastside's" in because
+
+
+def test_asked_about_one_office_only_that_offices_show(ask):
+    out, because = ask("How did Harbor do yesterday?", ALL, REVIEW)
+    assert _cards(out) == (["Theo"], []) and "the doors are in Harbor's precincts, except 6" in because
+    out, because = ask("How did Eastside do yesterday?", ALL, REVIEW)
+    assert _cards(out) == ([], ["Dana"]) and "the doors are in Eastside's precincts, except 5" in because
+
+
+def test_the_whole_program_still_shows_everything(ask):
+    out, because = ask("How did we do yesterday?", ALL)
+    assert _cards(out) == (["Theo"], ["Dana", "Jamie"]) and "your offices' precincts" in because
+    out, _ = ask("Who is walking with Lena and isn't on our roster?", REVIEW)
+    assert "Dana" in _cards(out)[1]
+
+
+def test_an_ordinary_word_isnt_taken_for_a_name(ask, store, programs):
+    chat = Review(store, programs, Config(audit_log=None), AuditLog(None), "Gil M.", True).chat
+    assert chat._named(programs[0], "How did we do in June?") == [] and chat._named(programs[0], "Will Harbor hit its goal?") == []
+    assert chat._named(programs[0], "What about lena?") == [LENA]

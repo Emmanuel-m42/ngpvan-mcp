@@ -3,27 +3,35 @@ of target: those doors are in no count, and are warned about once a list a day, 
 
 from __future__ import annotations
 
+import html as h
 import json
 import re
+import threading
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
+import httpx
 import pytest
 
 from ngpvan_mcp import precincts as pc
 from ngpvan_mcp import roster as r
 from ngpvan_mcp import tools as t
+from ngpvan_mcp.audit import AuditLog
+from ngpvan_mcp.chat import _md
 from ngpvan_mcp.config import Config, ConfigError
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path, with_tracker
 from ngpvan_mcp.evals import truth as tr
+from ngpvan_mcp.flow import page_link
+from ngpvan_mcp.review import Review, make_server
 from ngpvan_mcp.rules import list_parts
 from ngpvan_mcp.store import Store
 from ngpvan_mcp.tools import Toolbox
 
 DAY, TODAY, LENA, THEO, WREN = "2026-10-15", "2026-10-16", 40204, 40307, 40308
 DO = "or speak with the organizers to make sure only target precincts are knocked."
+TRACKER = f'target=_blank rel=noopener href="{rb.TRACKER_LINK}">tracker'
 CAUSE = re.compile(r"wrong list|cut wrong|badly cut|bad turf|covering|wander|stray(?:ed)? over|mistake", re.IGNORECASE)
 
 
@@ -327,6 +335,87 @@ def test_the_import_guesses_an_office_from_where_the_doors_are(store, programs):
 
 
 # -- the pages --------------------------------------------------------------------
+
+
+@pytest.fixture
+def web(store, programs, audit_path):
+    review = Review(store, programs, Config(audit_log=None), AuditLog(audit_path), "Gil M.", True)
+    httpd = make_server(review, port=0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    with httpx.Client(base_url=f"http://127.0.0.1:{httpd.server_address[1]}", follow_redirects=True) as c:
+        c.get("/p/0")
+        yield c, review
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def _text(page: str) -> str:
+    page = re.sub(r"<b class=ofc[^>]*>([^<]*)</b>", r"\1", page)         # an office's name in its colour is still its name
+    return h.unescape(re.sub(r"(?s)<script.*?</script>|<style.*?</style>", "", page))
+
+
+def test_results_opens_with_the_warnings_and_they_have_nothing_to_tap(web):
+    c, _ = web
+    page = _text(c.get("/p/0/results").text)
+    order = [page.index(x) for x in ("Out of target precinct <small>120 doors", "All 120 doors on list 35536745-88712 (Harbor turf 12)",
+                                     "walked by Theo Brandt 62 and Wren Oduya 58", "Needs your answer <small>2<",
+                                     "Is Dana yours?", "doors by 16 people", "By day")]
+    assert order == sorted(order) and page.count("rvrow outof") == 1
+    top = page[order[0]:page.index("Needs your answer")]
+    assert "<form" not in top and "<button" not in top and top.count(TRACKER) == 1
+    assert "<b>120</b> out of target precinct, not counted: Theo Brandt 62, Wren Oduya 58<" in page
+    assert "Lena" not in top and not CAUSE.search(page)
+    totals = re.findall(r"<td><b>(\d+)</b></td>", page[page.index("<b>All</b></td>"):])
+    want = [tr.doors("standard", start="2026-09-01", end="2026-10-31", office=o) for o in (*rb.PROGRAMS[0]["offices"], None)]
+    assert [int(x) for x in totals[:4]] == want
+
+
+def test_the_chat_prints_the_warning_under_the_answer(web):
+    c, review = web
+
+    def ask(q):
+        return _text(c.post("/p/0/chat/ask", data={"csrf": review.csrf, "q": q}, headers={"X-Chat": "1"}).json()["html"])
+
+    out = ask("How did Eastside do yesterday?")
+    said, because = re.search(r'<div class="msg bot">(.*?)<p class=because>(.*?)</p>', out, re.S).groups()
+    assert said == ("<p>Eastside on Oct 15: 391 doors of a 420 goal (93%), 46 contacts (11.8%), from 5 people.</p>"
+                    "<p>1 person walking with Eastside isn't reviewed yet.</p>")
+    assert re.sub(r"<[^>]+>|\s?\u2197\ufe0e", "", because) == (
+        "Counted because their accounts were made on Eastside's account page, and the doors are in Eastside's precincts, except 5 "
+        "with no precinct in VAN, which count for the account's office")
+    assert "rvrow outof" not in out and "rvrow stray" in out
+    out = ask("How did Harbor do yesterday?")
+    card = re.search(r'<div class="msg bot review"><p class=tag>Out of target precinct.*?</div></div></div>', out, re.S).group(0)
+    assert "<form" not in card and TRACKER in card and "walked by Theo Brandt 62 and Wren Oduya 58." in card
+    assert "Harbor on Oct 15: 477 doors" in out
+    assert "the account pages for" in out and "the doors are in Harbor's precincts" in out and not CAUSE.search(out)
+
+
+def test_the_accounts_tab_says_which_office_a_door_counts_for(web):
+    page = _text(web[0].get("/p/0/roster").text)
+    assert "Its doors in your target precincts count, for the office that has the precinct." in page
+    assert ">NSF_June Okafor</a>, Sep 24<" in page and ">NSF_Ben Corliss</a>, by June Okafor, Sep 25<" in page
+    assert "doors<br>62 out of target" in page and "doors<br>58 out of target" in page and page.count(" out of target<") == 2 and "counts for that office" not in page
+
+
+def test_the_tracker_is_a_spreadsheet_and_not_a_page_here(web, programs):
+    c, review = web
+    old = c.get("/p/0/roster?part=precincts")
+    assert old.status_code == 200 and old.url.path == "/p/0/roster" and not old.url.query and "account page" in old.text
+    for path in ("roster", "results", "decisions"):
+        assert "Precincts</a>" not in c.get(f"/p/0/{path}").text and "part=precincts" not in c.get(f"/p/0/{path}").text
+    assert "with no precinct in VAN, so not placed" in c.get("/p/0/results").text
+    review.programs[0] = replace(programs[0], tracker_link="")                 # no address: a plain word
+    page = c.get("/p/0/results").text
+    assert page.count("Update the tracker to include") == 1 and ">tracker" not in page
+
+
+def test_the_tracker_is_a_link_in_an_answer_too():
+    link = page_link("https://sheets.example.org/a?b=1&c=2", "tracker")
+    said = _md("They don't count. Update the tracker to include it. [The tracker](https://evil.example/x)",
+               tracker="https://sheets.example.org/a?b=1&c=2")
+    assert f"Update the {link} to include it" in said and 'href="https://evil' not in said
+    assert "<a" not in _md("Update the tracker to include it.")
 
 
 def test_every_list_in_the_demo_is_a_size_people_really_walk(store):

@@ -2,10 +2,6 @@
 
 An MCP server for VAN that knows whose work is whose.
 
-> **The review page isn't here yet.** Where this file or a docstring names the review page, its Chat, Roster and Results
-> tabs, its Import and Decisions pages, a card, or the `ngpvan-mcp-review` command, that part comes in a later change. Until then
-> decisions go through `record_roster_decision`, the account record, or a roster file.
-
 Several field programs often work inside the same VAN committee: a vendor or two, the client's own
 staff, volunteers. VAN records every knock. What an organizer needs is the count for *their*
 program, and an assistant that can't tell one program's canvassers from another's answers fast and
@@ -222,6 +218,68 @@ account that shouldn't count is marked not ours.
 - **A local copy is a copy.** It is as fresh as the last pull. Every answer says when changes were
   loaded through and whether the last pull failed.
 
+## The review page
+
+`ngpvan-mcp-review` serves a small site on 127.0.0.1 with three pages: **Chat**, the start page (ask
+about the program; a roster change the model proposes waits for the person's Confirm tap),
+**Roster** (Accounts, Import and Decisions) and **Results** (at the top, the warnings about doors out of target precinct, then the people who walk
+with yours; then doors by day and office). It works as plain links and forms;
+with scripts on, nothing reloads the page and ticks save in the background. It is laid out for a
+phone. There is also a page listing every account in the committee with checkboxes for ours, not
+ours, maybe or merge, a card for each account with its lists and decisions, and the decision log
+with undo. Every change is previewed in plain words before it applies ("Preview: nothing is saved
+yet", "Not VAN."), through the same code the MCP tool uses, and goes to the audit log. Forms carry a
+per run secret. The page answers only to localhost, the address it listens on, and names given with `--allow-host NAME` (repeat it for more), so
+another website can't reach it through somebody's browser; behind a proxy, give the name people open. It has no sign in
+of its own, and says so if `--host` opens it to other computers. It is read only unless the config turns decisions on. The page shows full
+names because the person picking needs them; the model's name policy is separate.
+
+**Which model the chat uses, and what it's sent.** With `DEEPSEEK_API_KEY` set where `ngpvan-mcp-review` runs, the chat
+is DeepSeek V4.1 Flash on DeepSeek's own hosted API, and each question sends that company the conversation so far: the
+instructions, the program's name and account page links, the reviewer's name, what was typed, and what the tools
+returned (counts, precincts, list names, VAN user IDs, and canvassers' names as the name setting allows). The tools never
+return a voter's name, VAN ID or contact details. The key stays on the server. With no key
+nothing leaves the machine, and there is no model: a script matches keywords, answers the suggested questions, "add
+NAME" and "merge NAME into NAME" through the same tools, and says so under the answers. Each program has its own chat.
+
+**Questions in the chat.** The results tools write the short answer out (`answer_lines`: the count, then what needs a
+person), and the chat gives those lines. When there is something to ask, the page shows a card under the
+answer, so the text doesn't ask it too. A client with no cards gets the same facts and is told to ask in words. Doors out
+of target precinct show as a warning with nothing to answer; its one link opens the tracker spreadsheet. A stray shows the evidence, then
+**Yes, ours** or **Not ours**. A tap runs the same dry run as the MCP tool and shows the preview card; nothing is saved
+until Confirm, and the decision goes to the log with undo like any other. A question about one office
+gets that office's cards. The model can't answer a card; it only asks.
+
+**Office tabs.** Roster and Results have a row of tabs, All offices and one for each office, so an organizer can
+work on just their own: its people, its account page, its doors by day and its warnings. The people to ask about come
+first, under the office they probably belong to, and a tab says how many it has. Someone with no likely office is under
+All offices, and an office's tab says so. The pick is in the address (`?office=`), works without scripts, and stays
+between Roster and Results. The look follows a GOTV dashboard: each tab has its office's colour, and the picked one fills
+with it. An office's colour comes from a fixed set, or from `office_colors` in the settings if it is dark enough for white words.
+
+**Pages and links.** Chat, Roster and Results are links in the title bar; Import and Decisions are small links on Roster.
+When the chat mentions the Roster tab or the Results tab, the words are a link; following it
+switches pages without a reload and pulses its link twice so the eye follows. Motion is skipped
+when the phone asks for less of it.
+
+**The Chat tab is an app shell.** The header and tabs stay at the top, the composer at the bottom, and
+only the messages between them scroll. When a phone's keyboard opens, the shell shrinks to the part of
+the screen still showing. A sent question rises to just under the tabs and stays there as the answer
+lands; the suggested questions hide until then and come back right under the answer. Roster and
+Results are long lists, so they scroll as pages with the tabs pinned. Browser tests in WebKit cover
+this (`uv run --with playwright pytest tests/test_chat_shell.py`; skipped without Playwright); the
+keyboard there is simulated.
+
+**A dropped connection doesn't lose an answer.** Each question or tap carries an id the page makes up,
+and the server runs each id once, to the end, whether or not the browser is still there. If the reply is
+lost, or the page is reloaded mid answer, the page keeps the dots, asks what became of that id and shows
+the answer when it's done. A Confirm whose reply is lost shows as saved if it was, and can't save twice.
+
+**On a phone.** Nothing on the page is wider than the screen: chips and buttons wrap, long words
+break, the composer shrinks so Send stays on screen, and every field is 16px so iOS doesn't zoom in
+when it's focused. Pinch zoom still works. A WebKit check at 390 and 375 points wide confirms the
+page never scrolls sideways, before and after focusing the composer and after a long answer.
+
 ## Tools
 
 | Tool | Answers |
@@ -306,7 +364,8 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 git clone <this repo> && cd ngpvan-mcp
 uv sync
 uv run ngpvan-mcp --demo                          # the real puller against the fake VAN, then the MCP server
-uv run pytest                                     # no network
+uv run ngpvan-mcp-review --demo --writes          # the review page, with Northstar's account record loaded
+uv run pytest                                     # no network; the browser tests need WebKit
 ```
 
 For a real committee, copy `ngpvan-mcp.example.toml` to `ngpvan-mcp.toml` and describe each program
@@ -319,6 +378,7 @@ uv run ngpvan-mcp-keycheck --config ngpvan-mcp.toml --end-to-end                
 uv run ngpvan-mcp-pull --config ngpvan-mcp.toml                                     # one pull; put it on a timer
 uv run ngpvan-mcp-pull --config ngpvan-mcp.toml import accounts accounts.csv        # the account record
 uv run ngpvan-mcp-pull --config ngpvan-mcp.toml import goals goals.csv              # also: exclusions
+uv run ngpvan-mcp-review --config ngpvan-mcp.toml                                   # accounts, strays, decisions
 uv run ngpvan-mcp --config ngpvan-mcp.toml                                          # the MCP server, over stdio
 ```
 

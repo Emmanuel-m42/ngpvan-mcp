@@ -8,6 +8,9 @@
     ngpvan-mcp-pull --config ngpvan-mcp.toml import accounts a.csv  # the record of accounts organizers made
     ngpvan-mcp-pull --config ngpvan-mcp.toml import roster r.csv    # a roster a person chose to load
     ngpvan-mcp-pull --config ngpvan-mcp.toml status
+
+    ngpvan-mcp-review --demo --writes          # the review page on a fresh demo copy
+    ngpvan-mcp-review --config ngpvan-mcp.toml # the review page on the real database
 """
 
 from __future__ import annotations
@@ -289,6 +292,53 @@ def _pull_command(args: argparse.Namespace, config: Config, store: Store) -> int
         print(f"ngpvan-mcp-pull: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result.__dict__, indent=1))
+    return 0
+
+
+def review_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ngpvan-mcp-review", description="A small local web page for reviewing "
+                                     "the roster: every account in the committee, its facts, and decisions.")
+    parser.add_argument("--config", help="TOML settings file")
+    parser.add_argument("--demo", action="store_true", help="a fresh copy of the fake Riverbend database")
+    parser.add_argument("--demo-state", choices=list(STATES), default="standard",
+                        help="demo only: standard (the account record loaded), prefix (set up by the program prefix), fresh "
+                        "(nothing picked for Northstar), rule (a saved rule only), initial, curated")
+    parser.add_argument("--writes", action="store_true", help="demo only: allow decisions on the demo copy")
+    parser.add_argument("--reviewer", default=os.environ.get("USER", "reviewer"), help="the name decisions are "
+                        "logged under")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="a name the page answers to "
+                        "besides localhost, such as the one a proxy serves it under; repeat for more")
+    args = parser.parse_args(argv)
+    from .review import serve
+
+    try:
+        config = Config.load(args.config)
+        if bad := next((h for h in args.allow_host if not re.fullmatch(r"[\w.-]+", h)), None):
+            raise ConfigError(f"--allow-host takes just the name, like maps.example.org, not {bad!r}")
+        if args.writes and not args.demo:
+            raise ConfigError("--writes is for the demo copy; for a real database set [writes] "
+                              "record_roster_decision = true in the config")
+        writable = args.writes if args.demo else config.write_enabled("record_roster_decision")
+        if args.demo:
+            from .demo.build import clean_up_when_stopped, demo_programs, demo_store_path
+
+            clean_up_when_stopped()
+            store, programs = Store(demo_store_path(args.demo_state), read_only=not writable), demo_programs()
+        else:
+            store, programs = open_database(config.store_path, read_only=not writable), list(config.programs)
+        if not programs:
+            raise ConfigError("no [[programs]] in the config; add at least one")
+        audit = _audit(config)
+    except (ConfigError, FileNotFoundError) as exc:
+        print(f"ngpvan-mcp-review: {exc}", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"ngpvan-mcp-review: can't write the audit log ({exc}); not starting without one", file=sys.stderr)
+        return 2
+    serve(store, programs, config, audit, host=args.host, port=args.port, reviewer=args.reviewer, writable=writable,
+          allow_hosts=args.allow_host)
     return 0
 
 

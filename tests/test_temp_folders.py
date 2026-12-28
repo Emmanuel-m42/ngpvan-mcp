@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
+import time
+
+import pytest
 
 from ngpvan_mcp.demo import build
 
@@ -42,3 +46,26 @@ def test_a_process_that_ends_normally_leaves_nothing(tmp_path):
     out = subprocess.run([sys.executable, "-c", code], env=os.environ | {"TMPDIR": str(tmp_path)}, capture_output=True,
                          text=True, timeout=120, check=True)
     assert int(out.stdout) == 4 and _left(tmp_path) == []       # the pull, fresh and standard templates, and the copy
+
+
+@pytest.mark.parametrize("args", [
+    ["ngpvan_mcp.cli", "--demo", "--transport", "http", "--port", "0"],
+    ["review", "--demo", "--writes", "--port", "0"]])
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+def test_a_demo_server_that_is_stopped_leaves_nothing(tmp_path, args, number):
+    start = ("import sys; from ngpvan_mcp.cli import review_main as m; sys.exit(m(sys.argv[1:]))" if args[0] == "review" else
+             "import sys; from ngpvan_mcp.cli import main as m; sys.exit(m(sys.argv[1:]))")
+    p = subprocess.Popen([sys.executable, "-c", start, *args[1:]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env=os.environ | {"TMPDIR": str(tmp_path), "NGPVAN_MCP_HTTP_TOKEN": "x" * 32})
+    try:
+        end = time.monotonic() + 90
+        while len(_left(tmp_path)) < 3 and time.monotonic() < end:
+            time.sleep(0.1)
+        time.sleep(2)                                              # serving by now
+        assert _left(tmp_path) and p.poll() is None
+        p.send_signal(number)
+        p.wait(30)
+    finally:
+        if p.poll() is None:
+            p.kill()
+    assert _left(tmp_path) == []

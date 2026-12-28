@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import json
+import threading
 
+import httpx
 import pytest
 
 from ngpvan_mcp import roster as r
+from ngpvan_mcp.audit import AuditLog
 from ngpvan_mcp.cli import import_rows, pull_main
+from ngpvan_mcp.config import Config
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path
+from ngpvan_mcp.review import Review, make_server
 from ngpvan_mcp.store import Store
 
 DANA = 48802
@@ -80,6 +85,20 @@ def test_an_import_an_older_version_logged_as_one_says_it_cant_be_undone(s, prog
     later = _does(s, ns, "not_ours", [DANA])                      # what to do instead still works, and undoes
     _does(s, ns, "undo", decision_id=later)
     assert r.Roster(s, ns).status(DANA) == "ours"
+
+
+def test_the_decisions_page_lists_it_with_no_undo(s, programs, audit_path):
+    both = _combined(s)
+    httpd = make_server(Review(s, programs, Config(audit_log=None), AuditLog(audit_path), "Gil M.", True), port=0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        for n in (0, 1):
+            page = httpx.get(f"http://127.0.0.1:{httpd.server_address[1]}/p/{n}/decisions").text
+            card = page[page.index(f"id=d{both}"):].split('<div class="card dec"')[0]
+            assert "can't be undone" in card.replace("&#x27;", "'") and "<form" not in card
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 HEAD = "program,person,first_name,last_name,office,van_user_id,role\n"

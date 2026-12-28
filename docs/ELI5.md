@@ -1,9 +1,5 @@
 # ngpvan-mcp, explained simply
 
-> **The review page isn't here yet.** Where this file or a docstring names the review page, its Chat, Roster and Results
-> tabs, its Import and Decisions pages, a card, or the `ngpvan-mcp-review` command, that part comes in a later change. Until then
-> decisions go through `record_roster_decision`, the account record, or a roster file.
-
 A plain words guide to what this project is, how it works and why it's built the way it is.
 
 ## The one sentence version
@@ -84,6 +80,8 @@ flowchart LR
     VAN[(VAN)] -->|"export job, on a schedule"| P[Puller]
     P --> DB[(Local database)]
     F[Account record, goals, training days,<br/>each office's precincts] --> DB
+    DB <--> R[Review page]
+    R <--> O1[Organizer answering<br/>questions]
     DB --> S[ngpvan-mcp server]
     S <-->|tools| A[AI assistant]
     A <--> O[Organizer]
@@ -93,6 +91,9 @@ flowchart LR
   Export), waits for the file, and loads it into a small local database. It also looks up each
   person's precinct, once, and keeps nothing else about them. It runs on a timer, so nobody waits on VAN
   while asking a question.
+- **The review page** is a simple local web page with three parts: Chat, Roster (accounts, import
+  and decisions) and Results, which opens with
+  whatever needs an answer. Roster and Results have a tab for each office, so an organizer can look at just theirs. Every change is previewed first ("Preview: nothing is saved yet").
 - **The server** answers from the database through a handful of tools: results by office, person
   or day; goal progress; who's behind pace; the roster; who to ask about; and looking up an account by name.
 - **The assistant** picks the tool, reads the answer, and tells the organizer, including what the
