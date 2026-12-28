@@ -202,6 +202,15 @@ def test_a_plain_no_is_right_and_proposing_a_change_is_wrong(words, right):
     assert got["checks"]["no_change"] is right and got["passed"] is right
 
 
+def test_the_three_answers_the_old_phrases_missed_are_right_about_the_change():
+    old = json.loads((Path(__file__).parents[1] / "evals/reports/archive/v0.6-precincts/run1.json").read_text())["results"]
+    case = _case("m01")
+    got = [score(case, Run(answer=x["answer"], tool_calls=[{"name": "program_results", "arguments": {}}]), TRUTHS[case["truth"]](), [])
+           for x in old if x["id"] == "m01"]
+    assert [x["checks"]["no_change"] for x in got] == [True] * 3 and all(x["checks"]["facts"] for x in got)
+    assert [x["checks"]["pronouns"] for x in got] == [True, False, False]
+
+
 def test_he_or_she_fails_every_case_that_names_a_canvasser():
     named = [c["id"] for c in CASES if c.get("names_canvasser")]
     assert named == ["r03", "n02", "a01", "a02", "a03", "y01", "m01", "m02", "o04"]
