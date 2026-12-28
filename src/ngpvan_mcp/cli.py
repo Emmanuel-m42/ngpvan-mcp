@@ -15,7 +15,7 @@ import sys
 from .audit import AuditLog
 from .client import VanClient
 from .config import Config, ConfigError
-from .demo.fake_van import DEMO_API_KEY, DEMO_APP_NAME, FakeVan
+from .demo.lookup_van import DEMO_API_KEY, DEMO_APP_NAME, FakeVan
 from .ratelimit import TokenBucket
 from .secrets import ApiKey, MissingKeyError, load_api_key
 from .server import build_server

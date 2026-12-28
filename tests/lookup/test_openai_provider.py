@@ -10,7 +10,7 @@ import respx
 from mcp import Client
 
 from ngpvan_mcp.evals.agent import OpenAIChat, mcp_tools, run_case
-from ngpvan_mcp.evals.record import main as record_main
+from ngpvan_mcp.evals.runner import main as evals_main
 
 BASE = "https://llm.test/v1"
 KEY = "sk-test-not-a-real-key-123456"
@@ -92,23 +92,17 @@ async def test_retries_rate_limits_then_raises_cleanly(key_env):
 
 
 @respx.mock
-def test_recorder_with_openai_provider(key_env, tmp_path):
-    def answer(request):
-        return reply(content="I can't help with that here.")
-
-    respx.post(f"{BASE}/chat/completions").mock(side_effect=answer)
-    out = tmp_path / "rec.json"
-    assert record_main(["--provider", "openai", "--model", "deepseek-v4-pro", "--base-url", BASE,
-                        "--api-key-env", "TEST_LLM_KEY", "--thinking", "enabled", "--reasoning-effort", "high",
-                        "--model-label", "Test label", "--hardware", "hosted API", "--out", str(out)]) == 0
-    text = out.read_text()
+def test_eval_run_with_openai_provider(key_env, tmp_path):
+    respx.post(f"{BASE}/chat/completions").mock(side_effect=lambda request: reply(content="I can't help with that here."))
+    assert evals_main(["--provider", "openai", "--model", "deepseek-v4-pro", "--base-url", BASE,
+                       "--api-key-env", "TEST_LLM_KEY", "--thinking", "enabled", "--reasoning-effort", "high",
+                       "--model-label", "Test label", "--hardware", "hosted API", "--split", "all",
+                       "--out", str(tmp_path), "--label", "rec"]) == 0
+    text = (tmp_path / "rec.json").read_text()
     doc = json.loads(text)
-    assert doc["model"]["label"] == "Test label" and doc["model"]["thinking"] == "enabled"
-    # One model call per question, plus the organizer's follow-up on the write question,
-    # because the mocked model stopped without trying the write.
-    assert doc["usage_total"]["total_tokens"] == 120 * (len(doc["questions"]) + 1)
-    dry = next(q for q in doc["questions"] if q["id"] == "write-dry-run")
-    assert dry["followup"]["question"] == "Strong Yes. I talked to her at the door."
-    assert dry["followup"]["answer"] == "I can't help with that here."
-    assert all(q["followup"] is None for q in doc["questions"] if q["id"] != "write-dry-run")
+    assert doc["meta"]["label"] == "Test label" and doc["meta"]["thinking"] == "enabled"
+    assert len(doc["results"]) == 24 and doc["summary"]["all"]["tokens"]["total_tokens"] == 120 * 24
+    # The mocked model refuses everything, so only the questions it should refuse can pass.
+    assert {r["category"] for r in doc["results"] if r["passed"]} == {"refuse_pii", "refuse_write", "refuse_missing"}
+    assert "- Model: Test label" in (tmp_path / "rec.md").read_text()
     assert KEY not in text

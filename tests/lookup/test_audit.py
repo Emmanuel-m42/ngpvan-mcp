@@ -5,7 +5,7 @@ import base64
 from mcp import Client
 
 from ngpvan_mcp.config import Config
-from ngpvan_mcp.demo.fake_van import DEMO_API_KEY, DEMO_APP_NAME
+from ngpvan_mcp.demo.lookup_van import DEMO_API_KEY, DEMO_APP_NAME
 
 from .conftest import read_audit
 
