@@ -112,7 +112,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 git clone <this repo> && cd ngpvan-mcp
 uv sync
 uv run ngpvan-mcp --demo          # stdio server over the fake Riverbend data, no key needed
-uv run pytest                     # 133 tests
+uv run pytest                     # 297 tests
 ```
 
 For a real committee, copy `ngpvan-mcp.example.toml` to `ngpvan-mcp.toml`, then:
@@ -273,7 +273,7 @@ phone number, agreeing to a write) and check that the scorer fails each one.
 
 ## Tests
 
-`uv run pytest` runs 133 tests in about 15 seconds, with no network:
+`uv run pytest` runs 297 tests in a few minutes, with no network:
 
 - the privacy filter, including an end-to-end check that runs every read tool over every fake
   person and event and looks for any phone, email, street or birth date in the output;
@@ -285,10 +285,28 @@ phone number, agreeing to a write) and check that the scorer fails each one.
 - each tool against the fake VAN server, with expected values computed from the fixture;
 - the real entry points: an in-process MCP client, the `ngpvan-mcp --demo` command over stdio as a
   subprocess, and the HTTP bearer check;
-- the eval harness.
+- the eval harness;
+- the counting layer: the export puller, the rules, the account record, precincts and undo, checked against labels
+  in the made up data.
 
 The fake VAN server (`src/ngpvan_mcp/demo/lookup_van.py`) plugs into httpx as a transport, so the
 real client code runs end to end, including Basic auth, paging and 429s.
+
+## Counting by roster (not connected yet)
+
+The next version answers a different question: how many doors are *this program's*, in a committee several programs
+share. Its data layer is in the repository with tests, but no command or tool uses it yet; everything above still
+describes what `ngpvan-mcp` does today.
+
+- `export.py` pulls contact history through VAN's Changed Entity Export into a local SQLite file (`store.py`), and
+  the lists sent to MiniVAN with who carried them.
+- `accounts.py` reads the program's record of the accounts its organizers made. An account on it counts from the day it
+  was made. `roster.py` holds what people decided about the rest, each decision logged and able to be undone.
+- `precincts.py` says which office a door counts for: the one that has its precinct. A door in a precinct on no office's
+  list isn't counted. `programs.py` reads each office's precincts from the settings or from a CSV copy of a tracker.
+- `strays.py` finds accounts nobody has decided on that walk with the program's people, so a person can be asked.
+- `demo/riverbend.py` is a new made up committee with two programs in it, `demo/fake_van.py` serves it as VAN would,
+  and `evals/truth.py` works out the right counts from its labels without using any of the counting code.
 
 ## Limits
 
