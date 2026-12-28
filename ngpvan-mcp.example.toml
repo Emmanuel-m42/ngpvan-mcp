@@ -1,9 +1,6 @@
 # ngpvan-mcp settings. Copy to ngpvan-mcp.toml and adjust.
 # The API key never goes in this file: set VAN_API_KEY (or VAN_API_KEY_SECRET
 # for Google Secret Manager) in the environment. Only the puller uses it.
-#
-# The review page isn't here yet. Where a comment below names it, its Roster tab or `ngpvan-mcp-review`, that part
-# comes in a later change.
 
 [van]
 app_name = "ngpvan-mcp"        # your Application Name; VAN_APP_NAME overrides it

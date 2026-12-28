@@ -18,6 +18,7 @@ from ngpvan_mcp.audit import AuditLog
 from ngpvan_mcp.config import Config
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_programs, demo_store_path
+from ngpvan_mcp.review import Review
 from ngpvan_mcp.server import build_server
 from ngpvan_mcp.store import Store
 
@@ -129,3 +130,31 @@ def test_full_still_shows_full_names(busy):
             return (await c.call_tool("account_card", {"program": rb.NS, "van_user_id": 40200})).content[0].text
 
     assert "NSF_" in anyio.run(run)
+
+
+@pytest.mark.parametrize("policy", ["initial", "none"])
+def test_the_chat_tells_the_model_no_more_than_the_setting_and_the_page_shows_full_names(audit_path, policy):
+    store = Store(demo_store_path())
+    p = demo_programs()[0]
+    review = Review(store, demo_programs(), Config(audit_log=None, names=policy), AuditLog(audit_path), REVIEWER, True)
+    chat, hidden = review.chat, _hidden(store, policy) | _words(REVIEWER.split()[1])
+    sid, s = chat.session(None)
+    chat.ask(sid, p, "How did Eastside do yesterday?")
+    chat.ask(sid, p, "Who's behind pace this week?")
+    (card,) = chat.review(sid, p, 48802, "ours", "Eastside")
+    page = chat.render(0, [card])
+    assert "Dana Ruiz" in page                                          # the person deciding sees who it is
+    note = chat.confirm(sid, s.items.index(card), True)
+    assert "Dana Ruiz" in chat.render(0, note)
+    form = {"action": ["not_ours"], "uid": ["48802"], "reason": ["left the program"]}
+    preview = review.preview(0, p, form)
+    assert "Dana Ruiz" in preview
+    tok = re.search(r'name="token" value="(\w+)"', preview).group(1)
+    assert review.apply(0, p, form | {"token": [tok]})[0]
+    chat.ask(sid, p, "How did we do yesterday?")
+    r.apply_decision(store, r.plan_decision(store, p, "ours", [48802], office="Eastside"), "back", REVIEWER, via="test")
+    assert f"added by {REVIEWER}" in chat.render(0, chat.ask(sid, p, "How did Eastside do yesterday?")).split("<details")[0]
+    seen = json.dumps(s.messages)
+    assert "48802" in seen and "out of date" in seen                      # told what changed, by account
+    assert not _words(seen) & hidden, sorted(_words(seen) & hidden)
+    store.close()

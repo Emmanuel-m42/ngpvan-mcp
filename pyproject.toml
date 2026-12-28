@@ -22,6 +22,7 @@ demo = ["rich>=13"]
 ngpvan-mcp = "ngpvan_mcp.cli:main"
 ngpvan-mcp-evals = "ngpvan_mcp.evals.runner:main"
 ngpvan-mcp-pull = "ngpvan_mcp.cli:pull_main"
+ngpvan-mcp-review = "ngpvan_mcp.cli:review_main"
 ngpvan-mcp-keycheck = "ngpvan_mcp.keycheck:main"
 
 [build-system]

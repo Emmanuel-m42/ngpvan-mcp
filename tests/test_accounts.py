@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import html
+import re
 import sqlite3
+import threading
+from dataclasses import replace
 
+import httpx
 import pytest
 
 from ngpvan_mcp import accounts
 from ngpvan_mcp import roster as r
+from ngpvan_mcp.audit import AuditLog
 from ngpvan_mcp.cli import pull_main
+from ngpvan_mcp.config import Config
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path
 from ngpvan_mcp.evals import truth as tr
 from ngpvan_mcp.programs import Program, ProgramConfigError
+from ngpvan_mcp.review import Review, make_server
 from ngpvan_mcp.store import Store
 
 ALL = ("2026-09-01", "2026-10-31")
@@ -274,6 +282,72 @@ def test_an_older_database_gains_the_log_detail_and_opens_read_only(tmp_path):
     assert old.accounts(rb.NS) == [] and old.demo_today is None
     old.close()
     assert "detail" in {x["name"] for x in Store(path).rows("PRAGMA table_info(decisions)")}
+
+
+@pytest.fixture
+def web(made, programs, audit_path):
+    review = Review(made, programs, Config(audit_log=None), AuditLog(audit_path), "Gil M.", True)
+    httpd = make_server(review, port=0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    with httpx.Client(base_url=f"http://127.0.0.1:{httpd.server_address[1]}", follow_redirects=True) as c:
+        yield c, review
+    httpd.shutdown()
+    httpd.server_close()
+
+
+PAGE = rb.ACCOUNT_PAGE
+
+
+def test_the_roster_tab_opens_on_each_offices_account_page(web):
+    c, review = web
+    page = html.unescape(c.get("/p/0/roster").text)
+    top = page.index("Canvasser accounts are made on each office's page")
+    assert top < page.index("1. Made") < page.index("2. On the roster") < page.index("3. Counted") < page.index("<b>Northside")
+    for office, k, last in (("Northside", 4, "Sep 25"), ("Eastside", 8, "Oct 13"), ("Harbor", 9, "Oct 14")):
+        assert f"<b>{office}</b><small>{k} accounts, last made {last}</small>" in page
+        assert f'<a class=pg target=_blank rel=noopener href="{PAGE}">Open {office}\'s account page' in page
+    assert "Click here to see a demo of a tool that creates canvasser accounts automatically" in page
+    assert "It has its own made up program, so an account you make there won't show up here." in page
+    img = re.search(r'<a target=_blank rel=noopener href="([^"]+)"><img src="([^"]+)"[^>]* alt="[^"]{20,}"', page)
+    assert img.group(1) == PAGE and img.group(2) == "/static/accounts.webp"        # nothing loads from outside
+    pic = c.get("/static/accounts.webp")
+    assert pic.headers["content-type"] == "image/webp" and pic.content[:4] == b"RIFF"
+    assert c.get("/static/../cli.py").status_code == 404 and c.get("/static/other.webp").status_code == 404
+    log = html.unescape(c.get("/p/0/decisions").text)
+    assert "Read the account record" in log and "21 accounts from the account record" in log
+
+
+def test_only_an_account_from_the_record_says_it_was_made_on_a_page(web):
+    c, review = web
+    r.apply_decision(review.store, r.plan_decision(review.store, review.programs[0], "ours", [48802], office="Eastside"),
+                     "walks with us", "Gil M.", via="test")
+    page = html.unescape(c.get("/p/0/roster").text)
+    rows = {m.group(1): m.group(0) for m in re.finditer(r"<div class=rvwho><b>([^<]+)</b>.*?</div>", page)}
+    text = lambda k: re.sub(r"<[^>]+>", "", rows[k])  # noqa: E731
+    assert text("Nia Talbot") == "Nia Talbot Made on Eastside's pageNSF_Nia Talbot, by Gil Moreno, Oct 12"
+    assert text("Dana Ruiz") == "Dana Ruiz dana ruiz, added by Gil M., Oct 16" and "flag made" not in rows["Dana Ruiz"]
+    assert page.count("flag made") == len(rb.MADE)
+
+
+def test_nothing_here_makes_an_account(web):
+    c, review = web
+    assert "name=first_name" not in c.get("/p/0/roster").text
+    form = {"csrf": review.csrf, "action": "account", "first_name": "Rosa", "last_name": "Lind", "office": "Harbor",
+            "van_user_id": "55555", "reason": "new account"}
+    n = len(review.store.accounts(rb.NS))
+    assert "Can't do that" in html.unescape(c.post("/p/0/preview", data=form).text)
+    c.post("/p/0/apply", data=form | {"token": "x"})
+    assert len(review.store.accounts(rb.NS)) == n
+
+
+def test_without_account_pages_the_rows_have_no_links(made, programs, audit_path):
+    bare = [replace(programs[0], account_pages={}), *programs[1:]]
+    page = Review(made, bare, Config(audit_log=None), AuditLog(audit_path), "Gil M.", True).flow.accounts(0, bare[0], {})
+    assert "8 accounts, last made Oct 13" in page and "Open Eastside" not in page and "Click here" not in page
+    made.demo_today = None                     # a real program: its own links, and nothing about a demo
+    page = Review(made, programs, Config(audit_log=None), AuditLog(audit_path), "Gil M.", True).flow.accounts(
+        0, programs[0], {})
+    assert "Open Eastside's account page" in html.unescape(page) and "<img" not in page and "Click here" not in page
 
 
 def test_account_page_is_one_address_or_one_an_office():
