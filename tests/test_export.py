@@ -167,6 +167,28 @@ async def test_a_row_with_no_contact_id_fails_the_pull_and_names_the_line(tmp_pa
     assert store.one("SELECT count(*) AS n FROM contacts")["n"] == 0
 
 
+@pytest.mark.parametrize("cells, said", [
+    ("7,100101000X Zebulon,14,40101,9100,40101,10/03/2026 02:15 PM,10/03/2026", "VanID that isn't a number"),
+    ("7,100101,14,40101,9100,40101,10/03/2026 02:15 PM,Zebulon 100101", "DateCanvassed that isn't a date"),
+    ("7,100101,14,40101,9100,40101,13/40/2026 02:15 PM,10/03/2026", "DateCreated that isn't a date"),
+    ("7,100101,inf,40101,9100,40101,10/03/2026 02:15 PM,10/03/2026", "ResultID that isn't a number"),
+])
+async def test_a_cell_that_cant_be_read_is_named_by_line_and_column_and_never_repeated(tmp_path, cells, said):
+    text = f"{PUBLIC_HEADER}\n6,100100,14,40101,9100,40101,10/03/2026 02:15 PM,10/03/2026,14,2,1,\n{cells},14,2,1,\n"
+    fake = FakeVan(now=riverbend.PULL_TIMES[0])
+    store = Store(tmp_path / "db.sqlite")
+    good = await _puller(fake, store).pull()
+    cursor = store.cursor("ContactHistory")
+    puller = _puller(fake, store)
+    puller.download = httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, text=text)))
+    with pytest.raises(PullError, match=f"line 3 of the ContactHistory export has a {said}") as failed:
+        await puller.pull()
+    saved = store.one("SELECT * FROM pulls ORDER BY pull_id DESC LIMIT 1")
+    assert saved["status"] == "failed" and saved["message"].endswith(said)
+    assert not any(x in saved["message"] + str(failed.value) for x in ("Zebulon", "100101", "13/40", "inf"))
+    assert store.cursor("ContactHistory") == cursor and store.one("SELECT count(*) AS n FROM contacts")["n"] == good.rows
+
+
 @pytest.mark.parametrize("error", [TypeError("an answer in a shape nobody planned for"), asyncio.CancelledError()],
                          ids=["unexpected", "stopped"])
 async def test_a_pull_that_ends_any_other_way_isnt_left_running(tmp_path, error):

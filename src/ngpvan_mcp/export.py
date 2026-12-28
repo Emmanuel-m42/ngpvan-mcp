@@ -142,10 +142,12 @@ def parse_contact_history(text: str, deletion_types: set[int], optional: dict[st
             if name is None:
                 if value.strip():
                     row["extra"][col.strip()] = value.strip()
-            elif name in ("date_created", "date_canvassed"):
-                row[name] = parse_van_datetime(value)
-            elif name in INT_FIELDS:
-                row[name] = _int(value)
+            elif (dated := name in ("date_created", "date_canvassed")) or name in INT_FIELDS:
+                try:
+                    row[name] = parse_van_datetime(value) if dated else _int(value)
+                except (ValueError, OverflowError):     # the cell can be a voter's, and this is saved and shown
+                    raise ExportFormatError(f"line {reader.line_num} of the ContactHistory export has a {col.strip()} "
+                                            f"that isn't a {'date' if dated else 'number'}") from None
             else:
                 row[name] = value
         if row.get("contact_id") is None:       # nothing to match a later version of it to, so it would count twice
