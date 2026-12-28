@@ -136,6 +136,62 @@ def test_an_account_with_no_maker_noted_loads_and_shows_none(made, programs):
     assert next(a for a in made.accounts(rb.NS) if a["van_user_id"] == 55555)["made_by"] == ""
 
 
+LAKE = {"program": rb.LL, "van_user_id": "55556", "van_name": "LLC_Otis Pell", "office": "Lakeline", "made_on": "2026-10-16",
+        "made_by": ""}
+
+
+def _everything(store) -> list:
+    return [store.rows(f"SELECT * FROM {t}") for t in ("roster", "people", "accounts", "van_users", "decisions")]
+
+
+def test_one_file_can_hold_two_programs_records(made, programs):
+    got = accounts.load_file(made, programs, [ROW | {"program": rb.NS}, LAKE])
+    assert {name: x["added"] for name, x in got.items()} == {rb.NS: 1, rb.LL: 1}
+    assert r.Roster(made, rb.NS).status(55555) == r.Roster(made, rb.LL).status(55556) == "ours"
+    assert accounts.load_file(made, programs[:1], [ROW])[rb.NS]["already_loaded"] == 1        # one program needs no column
+
+
+@pytest.mark.parametrize("bad, why", [
+    ({"made_on": "10/16/2026"}, "row 2: made_on is a date like"), ({"office": "Harbor"}, "row 2: Harbor isn't an office of Lakeline"),
+    ({"program": "Lakelin"}, "row 2: the program column must be one of Northstar Field, Lakeline Canvass, not 'Lakelin'"),
+    ({"program": ""}, "row 2: the program column must be one of")])
+def test_a_bad_row_for_the_second_program_loads_nothing_for_the_first(made, programs, bad, why):
+    before = _everything(made)
+    with pytest.raises(accounts.AccountRecordError, match=why):
+        accounts.load_file(made, programs, [ROW | {"program": rb.NS}, LAKE | bad])
+    assert _everything(made) == before
+
+
+def test_a_file_the_database_stops_partway_loads_nothing(made, programs, monkeypatch):
+    before, load = _everything(made), accounts.load
+
+    def full(store, program, rows):
+        if program.name == rb.LL:
+            raise sqlite3.OperationalError("database or disk is full")
+        return load(store, program, rows)
+
+    monkeypatch.setattr(accounts, "load", full)
+    with pytest.raises(sqlite3.OperationalError):
+        accounts.load_file(made, programs, [ROW | {"program": rb.NS}, LAKE])
+    assert _everything(made) == before
+    monkeypatch.undo()
+    assert accounts.load_file(made, programs, [ROW | {"program": rb.NS}, LAKE])[rb.LL]["added"] == 1       # and it can go again
+
+
+def test_a_save_inside_another_is_saved_only_with_it(made):
+    goals = lambda: made.rows("SELECT * FROM goals WHERE date > '2027-01-01'")  # noqa: E731
+    goal = {"program": rb.NS, "office": "Harbor", "date": "2027-01-04", "doors": 5}
+    with pytest.raises(RuntimeError):
+        with made.tx():
+            made.add_goal(goal)
+            raise RuntimeError
+    assert goals() == [] and not made.db.in_transaction
+    with made.tx():
+        made.add_goal(goal)
+        assert made.db.in_transaction
+    assert len(goals()) == 1 and not made.db.in_transaction
+
+
 def test_the_record_is_in_the_log_but_isnt_a_decision_to_undo(made, programs):
     did = made.one("SELECT decision_id FROM decisions WHERE program = ? AND action = 'accounts'", rb.NS)["decision_id"]
     with pytest.raises(r.DecisionError, match="the account record being read"):
