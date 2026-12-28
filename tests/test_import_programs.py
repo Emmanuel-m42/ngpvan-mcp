@@ -7,6 +7,7 @@ import json
 import pytest
 
 from ngpvan_mcp import roster as r
+from ngpvan_mcp.cli import import_rows, pull_main
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path
 from ngpvan_mcp.store import Store
@@ -42,6 +43,29 @@ def _combined(s) -> int:
     return keep
 
 
+def test_each_program_undoes_its_own_half(s, programs):
+    ns, ll = programs
+    assert import_rows(s, "roster", ROWS, "Gil M.", programs) == 2
+    mine = s.rows("SELECT * FROM decisions WHERE action = 'import' ORDER BY decision_id DESC LIMIT 2")
+    assert {d["program"] for d in mine} == {rb.NS, rb.LL} and all(len(json.loads(d["accounts"])) == 1 for d in mine)
+    _does(s, ns, "undo")
+    assert r.Roster(s, ns).status(DANA) is None and r.Roster(s, ll).status(48801) == "ours"
+    _does(s, ll, "undo")
+    assert r.Roster(s, ll).status(48801) is None
+
+
+def test_an_older_decision_waits_for_the_import_after_it(s, programs):
+    ns = programs[0]
+    first = _does(s, ns, "not_ours", [DANA])
+    import_rows(s, "roster", ROWS, "Gil M.", programs)
+    with pytest.raises(r.DecisionError, match="changed the same accounts later; undo it first"):
+        r.plan_decision(s, ns, "undo", decision_id=first)
+    _does(s, ns, "undo")
+    assert r.Roster(s, ns).status(DANA) == "not_ours"          # as it stood before the import
+    _does(s, ns, "undo", decision_id=first)
+    assert r.Roster(s, ns).status(DANA) is None
+
+
 def test_an_import_an_older_version_logged_as_one_says_it_cant_be_undone(s, programs):
     ns, ll = programs
     first = _does(s, ns, "not_ours", [DANA])
@@ -56,3 +80,27 @@ def test_an_import_an_older_version_logged_as_one_says_it_cant_be_undone(s, prog
     later = _does(s, ns, "not_ours", [DANA])                      # what to do instead still works, and undoes
     _does(s, ns, "undo", decision_id=later)
     assert r.Roster(s, ns).status(DANA) == "ours"
+
+
+HEAD = "program,person,first_name,last_name,office,van_user_id,role\n"
+
+
+@pytest.mark.parametrize("kind,text,said", [
+    ("roster", HEAD + "Yours,a,A,B,North,1,canvasser\nYuors,b,C,D,North,2,canvasser\n",
+     "row 2: no program named 'Yuors'. This config has: Yours"),
+    ("roster", HEAD + "Yours,a,A,B,North,1,canvasser\nYours,b,C,D,Nroth,2,canvasser\n",
+     "row 2: 'Nroth' isn't an office of Yours: North, South"),
+    ("roster", HEAD + "Yours,a,A,B,North,1,canvasser\nYours,b,C,D,North,2,boss\n",
+     "row 2: role is canvasser or organizer, not 'boss'"),
+    ("roster", HEAD + "Yours,a,A,B,North,1,canvasser\nYours,b,C,D,North,2x,canvasser\n", "row 2: van_user_id is a number, not '2x'"),
+    ("goals", "program,office,date,doors\nYours,Nroth,2026-10-07,120\n", "row 1: 'Nroth' isn't an office of Yours"),
+    ("exclusions", "program,kind,office,date,floor,reason\nYuors,training_day,North,2026-10-10,10,x\n", "no program named 'Yuors'")])
+def test_a_wrong_name_is_refused_plainly_and_nothing_is_loaded(tmp_path, capsys, kind, text, said):
+    (tmp_path / "c.toml").write_text(f'[store]\npath = "{tmp_path / "db.sqlite"}"\n[[programs]]\nname = "Yours"\n'
+                                     'committee_id = 1\noffices = ["North", "South"]\n')
+    (tmp_path / "f.csv").write_text(text)
+    assert pull_main(["--config", str(tmp_path / "c.toml"), "import", kind, str(tmp_path / "f.csv")]) == 2
+    err = capsys.readouterr().err
+    assert said in err and "Traceback" not in err
+    s = Store(tmp_path / "db.sqlite")
+    assert not any(s.rows(f"SELECT 1 AS x FROM {t}") for t in ("people", "roster", "decisions", "goals", "exclusions"))

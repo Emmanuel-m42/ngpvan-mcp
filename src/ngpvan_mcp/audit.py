@@ -2,19 +2,22 @@
 
 One line per call: when, which tool, the arguments with personal values
 redacted, the outcome, how long it took and how many VAN requests it made.
-The API key, request headers and result contents are never written.
+Of people it keeps VAN user IDs and the reviewer's name, so it can say who
+decided. A name searched for and a decision's reason are kept only as their
+length: the reason is in the decision log, under `saved_decision`. The API
+key, request headers and result contents are never written.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import sys
+import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
-
-import anyio
 
 from .privacy import mask_args, mask_text
 
@@ -29,11 +32,18 @@ class AuditLog:
     def __init__(self, path: str | Path | None = None, stream: TextIO | None = None) -> None:
         self.path = Path(path).expanduser() if path else None
         self.stream = stream
-        self._lock = anyio.Lock()
+        self.prefix = ""
+        self._lock = threading.Lock()       # the review page writes from several threads
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.path.open("a", encoding="utf-8"):
                 pass
+
+    def under(self, prefix: str) -> AuditLog:
+        """The same log, with each tool's name marked by where the call came from, such as "review_chat:"."""
+        other = copy.copy(self)
+        other.prefix = prefix
+        return other
 
     async def record(
         self,
@@ -48,10 +58,11 @@ class AuditLog:
         truncated: bool = False,
         error_kind: str | None = None,
         error: str | None = None,
+        saved_decision: int | None = None,
     ) -> dict[str, Any]:
         entry: dict[str, Any] = {
             "ts": datetime.now(UTC).isoformat(timespec="milliseconds"),
-            "tool": tool,
+            "tool": self.prefix + tool,
             "args": mask_args(args),
             "status": status,
             "duration_ms": round((time.monotonic() - started) * 1000, 1),
@@ -62,12 +73,14 @@ class AuditLog:
             entry["items"] = items
         if truncated:
             entry["truncated"] = True
+        if saved_decision is not None:
+            entry["saved_decision"] = saved_decision
         if error_kind:
             entry["error_kind"] = error_kind
         if error:
             entry["error"] = mask_text(error)[:300]
         line = json.dumps(entry, ensure_ascii=False)
-        async with self._lock:
+        with self._lock:
             if self.path:
                 with self.path.open("a", encoding="utf-8") as fh:
                     fh.write(line + "\n")

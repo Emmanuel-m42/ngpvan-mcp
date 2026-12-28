@@ -41,7 +41,7 @@ async def main() -> None:
     # The MCP server gets the environment minus the model API key; it never needs it.
     env = {k: v for k, v in os.environ.items() if k != a.api_key_env}
     server = StdioServerParameters(command=sys.executable, args=args, env=env)
-    today = "Sunday, October 18, 2026" if a.demo else date.today().strftime("%A, %B %d, %Y")
+    today = "Friday, October 16, 2026" if a.demo else date.today().strftime("%A, %B %d, %Y")
     model = make_openai(a) if a.provider == "openai" else OllamaChat(a.model, a.ollama_host, a.temperature)
     async with Client(server) as client:
         tools = await mcp_tools(client)

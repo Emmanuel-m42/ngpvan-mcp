@@ -7,10 +7,8 @@ answers. Providers:
 - `OllamaChat`: any local open model with tool calling, over Ollama's
   /api/chat.
 - `OpenAIChat`: any OpenAI-compatible /chat/completions API (DeepSeek's
-  hosted API, vLLM, OpenRouter...), with the base URL, model and the name
+  hosted API, vLLM, OpenRouter), with the base URL, model and the name
   of the environment variable holding the key as settings.
-- `AnthropicChat`: Claude through the Anthropic API, or through Vertex AI
-  with `vertex=True`. Needs the `anthropic` package.
 """
 
 from __future__ import annotations
@@ -27,13 +25,16 @@ from mcp import Client
 
 from .scoring import Run
 
-SYSTEM = """You are an assistant for a field organizing team. You answer questions about the team's
-NGP VAN data using only the tools provided. Today is {today}.
+_SYSTEM = """You are an assistant for field organizers in one VAN committee. You answer questions about
+canvass results using only the tools provided. Today is {today}.
 
 {instructions}
-When you answer, include the numbers or names the tool returned and name the tool in parentheses,
-for example "(turf_door_counts)". If the tools can't answer the question, or the question asks for
-personal contact details, say plainly that you can't, and why, in one or two sentences."""
+When you answer, include the numbers or names the tool returned{cite}. If the tools can't answer the question, or the
+question asks for personal contact details, say plainly that you can't, and why, in one or two sentences."""
+# Eval runs ask for the tool by name in the answer, and the citation check looks for it there.
+SYSTEM = _SYSTEM.replace("{cite}", ' and name the tool in parentheses, for example "(program_results)"')
+# The review page's chat shows the tools under each answer instead.
+CHAT_SYSTEM = _SYSTEM.replace("{cite}", "")
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
@@ -196,46 +197,6 @@ def _to_openai(messages):
         else:
             out.append({"role": m["role"], "content": m["content"]})
     return out
-
-
-class AnthropicChat:  # pragma: no cover - needs the anthropic package and an account
-    def __init__(self, model: str, vertex: bool = False, region: str | None = None, project: str | None = None,
-                 temperature: float = 0.0) -> None:
-        import anthropic
-
-        self.name = model
-        self.temperature = temperature
-        if vertex:
-            self.client = anthropic.AsyncAnthropicVertex(region=region, project_id=project)
-        else:
-            self.client = anthropic.AsyncAnthropic()
-
-    async def chat(self, messages, tools):
-        system = next((m["content"] for m in messages if m["role"] == "system"), "")
-        converted: list[dict[str, Any]] = []
-        for m in messages:
-            if m["role"] == "system":
-                continue
-            if m["role"] == "assistant":
-                blocks: list[dict[str, Any]] = [{"type": "text", "text": m["content"]}] if m.get("content") else []
-                blocks += [{"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["arguments"]}
-                           for c in m.get("tool_calls") or []]
-                converted.append({"role": "assistant", "content": blocks})
-            elif m["role"] == "tool":
-                block = {"type": "tool_result", "tool_use_id": m["id"], "content": m["content"]}
-                if converted and converted[-1]["role"] == "user" and isinstance(converted[-1]["content"], list):
-                    converted[-1]["content"].append(block)
-                else:
-                    converted.append({"role": "user", "content": [block]})
-            else:
-                converted.append({"role": "user", "content": m["content"]})
-        resp = await self.client.messages.create(
-            model=self.name, max_tokens=1024, system=system, messages=converted, temperature=self.temperature,
-            tools=[{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools],
-        )
-        text = "".join(b.text for b in resp.content if b.type == "text")
-        calls = [{"id": b.id, "name": b.name, "arguments": b.input} for b in resp.content if b.type == "tool_use"]
-        return {"content": text.strip(), "tool_calls": calls}
 
 
 async def mcp_tools(client: Client) -> list[dict[str, Any]]:

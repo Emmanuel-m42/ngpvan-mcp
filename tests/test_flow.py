@@ -9,6 +9,7 @@ from ngpvan_mcp import roster as r
 from ngpvan_mcp import rules as rl
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path
+from ngpvan_mcp.evals import engine
 from ngpvan_mcp.store import Store
 
 NS_ACCOUNTS = {a["van_user_id"] for a in rb.ACCOUNTS if a["owner"] == rb.NS}
@@ -50,6 +51,13 @@ def test_the_prefix_picks_the_prefixed_and_everyone_else_waits_for_a_person(prog
     knocked = {u for u in NS_ACCOUNTS if store.one("SELECT 1 AS x FROM contacts WHERE canvassed_by = ? AND "
                                                    "created_by = canvassed_by AND input_type_id = 14", u)}
     assert knocked - picked == {48801, 48802}
+
+
+def test_the_engine_scores_the_rule_against_the_labels():
+    q = engine.rule_quality()
+    assert q["rule"] == "program prefix NSF_" and q["precision"] == 1.0 and q["picked_not_northstar"] == []
+    assert q["missed"] == [48801, 48802]                       # Dana and Jamie have no prefix
+    assert (q["accounts_picked"], q["recall"], q["door_recall"]) == (16, 0.889, 0.94)
 
 
 def test_precedence_decided_beats_rule_and_two_rules_count_for_neither(programs):

@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+
 import pytest
 
 from ngpvan_mcp import roster as r
 from ngpvan_mcp import strays
+from ngpvan_mcp import tools as t
+from ngpvan_mcp.config import Config
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path
 from ngpvan_mcp.demo.fake_van import FakeVan
 from ngpvan_mcp.evals import truth as tr
 from ngpvan_mcp.export import Puller, PullSettings, parse_precinct
 from ngpvan_mcp.store import Store
+from ngpvan_mcp.tools import Toolbox
 
 from .conftest import make_download, make_van, no_sleep
 
@@ -97,6 +101,16 @@ def test_another_groups_prefix_and_generic_logins_are_never_asked_about(store, p
         with store.tx() as db:
             db.execute("UPDATE van_users SET first_name = ?, last_name = '' WHERE van_user_id = ?", (name, DANA))
         assert DANA not in _find(store, programs[0]), name
+
+
+async def test_results_name_the_person_for_the_office_and_days_asked(store, programs):
+    tb = Toolbox(store=store, programs=programs, config=Config(audit_log=None, names="initial"))
+    got = await t.program_results(tb, "2026-10-15", office="Eastside")
+    ask = got["roster_review"]["ask_about"]
+    assert [a["name"] for a in ask] == ["dana r."] or [a["van_user_id"] for a in ask] == [DANA]
+    assert ask[0]["ask"] == "Is Dana yours?" and 0 < ask[0]["doors_in_these_dates"] < ask[0]["doors"]
+    away = await t.program_results(tb, "2026-10-14", office="Eastside")          # Dana was off
+    assert "ask_about" not in away["roster_review"] and away["roster_review"]["not_yet_reviewed"] == 2
 
 
 # -- what the pull brings in for it -----------------------------------------------

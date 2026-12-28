@@ -11,13 +11,17 @@ from typing import Any
 import httpx
 import pytest
 
+from ngpvan_mcp.audit import AuditLog
 from ngpvan_mcp.client import VanClient
+from ngpvan_mcp.config import Config
 from ngpvan_mcp.demo import build
 from ngpvan_mcp.demo.build import demo_programs, demo_store_path
 from ngpvan_mcp.demo.fake_van import DEMO_API_KEY, DEMO_APP_NAME, FakeVan
 from ngpvan_mcp.ratelimit import TokenBucket
 from ngpvan_mcp.secrets import ApiKey
+from ngpvan_mcp.server import build_server
 from ngpvan_mcp.store import Store
+from ngpvan_mcp.tools import Toolbox
 
 
 RUN = pytest.StashKey[Path]()
@@ -96,8 +100,40 @@ def store(demo_db) -> Store:
 
 
 @pytest.fixture
+def config() -> Config:
+    return Config(audit_log=None)
+
+
+@pytest.fixture
+def tb(store, programs, config) -> Toolbox:
+    return Toolbox(store=store, programs=programs, config=config)
+
+
+@pytest.fixture
+def ctb(curated_db, programs, config) -> Toolbox:
+    s = Store(curated_db, read_only=True)
+    yield Toolbox(store=s, programs=programs, config=config)
+    s.close()
+
+
+@pytest.fixture
 def audit_path(tmp_path: Path) -> Path:
     return tmp_path / "audit.jsonl"
+
+
+@pytest.fixture
+def server_factory(demo_db, programs, audit_path):
+    opened: list[Store] = []
+
+    def build(config: Config | None = None):
+        cfg = config or Config(audit_log=None)
+        s = Store(demo_db, read_only=not cfg.write_enabled("record_roster_decision"))
+        opened.append(s)
+        return build_server(cfg, s, programs, AuditLog(audit_path))
+
+    yield build
+    for s in opened:
+        s.close()
 
 
 def read_audit(path: Path) -> list[dict[str, Any]]:

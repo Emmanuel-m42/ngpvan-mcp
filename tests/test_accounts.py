@@ -8,6 +8,7 @@ import pytest
 
 from ngpvan_mcp import accounts
 from ngpvan_mcp import roster as r
+from ngpvan_mcp.cli import pull_main
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path
 from ngpvan_mcp.evals import truth as tr
@@ -134,6 +135,17 @@ def test_a_row_that_cant_be_read_is_named_and_nothing_loads(made, programs, bad,
 def test_an_account_with_no_maker_noted_loads_and_shows_none(made, programs):
     assert accounts.load(made, programs[0], [ROW | {"made_by": ""}])["added"] == 1
     assert next(a for a in made.accounts(rb.NS) if a["van_user_id"] == 55555)["made_by"] == ""
+
+
+def test_the_record_loads_from_a_file(tmp_path, capsys):
+    (tmp_path / "c.toml").write_text(
+        f'[store]\npath = "{tmp_path}/x.sqlite"\n[[programs]]\nname = "Yours"\ncommittee_id = 1\noffices = ["Harbor"]\n')
+    (tmp_path / "a.csv").write_text("van_user_id,van_name,office,made_on,made_by\n7,NSF_Rosa Lind,Harbor,2026-10-16,June O.\n")
+    args = ["--config", str(tmp_path / "c.toml"), "import", "accounts", str(tmp_path / "a.csv")]
+    assert pull_main(args) == 0 and "Yours: 1 account added, 0 already loaded" in capsys.readouterr().out
+    assert pull_main(args) == 0 and "0 accounts added, 1 already loaded" in capsys.readouterr().out
+    (tmp_path / "a.csv").write_text("van_user_id,van_name,office\n8,NSF_A B,Harbor\n")
+    assert pull_main(args) == 2 and "has no made_on, made_by" in capsys.readouterr().err
 
 
 LAKE = {"program": rb.LL, "van_user_id": "55556", "van_name": "LLC_Otis Pell", "office": "Lakeline", "made_on": "2026-10-16",
