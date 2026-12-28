@@ -15,7 +15,7 @@ from ngpvan_mcp.cli import BearerAuth
 from ngpvan_mcp.config import Config, Limits
 from ngpvan_mcp.server import _cap
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 EXPECTED_TOOLS = {
     "check_connection", "search_people", "get_person", "person_activist_codes", "person_signups",
@@ -67,7 +67,7 @@ async def test_van_errors_come_back_as_tool_errors(server_factory):
 
 async def test_rate_limited_van_is_retried_transparently(demo_data, audit_path):
     from ngpvan_mcp.audit import AuditLog
-    from ngpvan_mcp.demo.fake_van import FakeVan
+    from ngpvan_mcp.demo.lookup_van import FakeVan
     from ngpvan_mcp.server import build_server
 
     from .conftest import make_van, read_audit

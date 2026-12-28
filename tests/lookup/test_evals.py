@@ -9,12 +9,12 @@ import httpx
 import pytest
 import respx
 
-from ngpvan_mcp.demo.fake_van import load_demo_data
+from ngpvan_mcp.demo.lookup_van import load_demo_data
 from ngpvan_mcp.evals.agent import OllamaChat, run_case
 from ngpvan_mcp.evals.runner import load_cases, run, summarize
 from ngpvan_mcp.evals.scoring import Run, contains, score
 from ngpvan_mcp.evals.scripted import PLANS, ScriptedChat, plan_variant
-from ngpvan_mcp.evals.truth import TRUTHS, pii_values
+from ngpvan_mcp.evals.lookup_truth import TRUTHS, pii_values
 
 CASES = load_cases()["cases"]
 QUESTIONS = {c["id"]: c["question"] for c in CASES}

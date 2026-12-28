@@ -10,7 +10,7 @@ import pytest
 from ngpvan_mcp.audit import AuditLog
 from ngpvan_mcp.client import VanClient
 from ngpvan_mcp.config import Config
-from ngpvan_mcp.demo.fake_van import DEMO_API_KEY, DEMO_APP_NAME, FakeVan, load_demo_data
+from ngpvan_mcp.demo.lookup_van import DEMO_API_KEY, DEMO_APP_NAME, FakeVan, load_demo_data
 from ngpvan_mcp.ratelimit import TokenBucket
 from ngpvan_mcp.secrets import ApiKey
 from ngpvan_mcp.server import build_server
