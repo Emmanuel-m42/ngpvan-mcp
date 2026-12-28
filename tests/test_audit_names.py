@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import re
+import sys
 
 import pytest
-from mcp import Client
+from mcp import Client, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 from ngpvan_mcp import roster
 from ngpvan_mcp.audit import AuditLog
@@ -78,6 +81,41 @@ async def test_an_error_is_masked_like_any_result(server_factory):
     async with Client(server_factory()) as c:
         got = await c.call_tool("program_results", {"start_date": "2026-10-15", "program": "call 970-555-0188"})
     assert got.is_error and "no single program matches" in got.content[0].text and "555-0188" not in got.content[0].text
+
+
+@pytest.mark.parametrize("tool,args,says", [
+    ("account_card", {"program": rb.NS, "van_user_id": "970-555-0188"}, "should be a valid integer"),
+    ("program_results", {"start_date": "2026-10-15", "group_by": ["dana@example.org"]}, "should be a valid string"),
+    ("look up 970-555-0188", {}, "Unknown tool"),
+])
+async def test_an_error_in_the_frameworks_words_is_masked_too(server_factory, tool, args, says):
+    async with Client(server_factory()) as c:
+        got = await c.call_tool(tool, args)
+    said = got.content[0].text
+    assert got.is_error and says in said and "removed]" in said and "555-0188" not in said and "example.org" not in said
+
+
+async def test_another_programs_office_is_logged_without_what_was_typed(server_factory, audit_path):
+    async with Client(server_factory()) as c:
+        got = await c.call_tool("program_results", {"start_date": "2026-10-15", "program": "lakel", "office": "Harbor"})
+    assert got.is_error and f"Harbor is an office of {rb.NS}, not lakel" in got.content[0].text
+    (line,) = read_audit(audit_path)
+    assert line["error"] == "that office is another program's" and "lakel" not in audit_path.read_text()
+
+
+async def test_the_command_writes_no_refusal_to_stderr(tmp_path):
+    """With `[audit] path = "stderr"` the log and the framework's own lines come out in the same place."""
+    (tmp_path / "c.toml").write_text('[audit]\npath = "stderr"\n')
+    params = StdioServerParameters(command=sys.executable, args=["-m", "ngpvan_mcp.cli", "--demo", "--config", "c.toml"],
+                                   env={**os.environ, "VAN_API_KEY": ""}, cwd=str(tmp_path))
+    day = {"start_date": "2026-10-15", "program": rb.NS}
+    with (tmp_path / "err.txt").open("w") as err:
+        async with Client(stdio_client(params, errlog=err)) as c:
+            assert (await c.call_tool("program_results", day | {"person": "Maria Gonzalez-Smith"})).is_error
+            assert (await c.call_tool("program_results", day | {"group_by": ["Maria Gonzalez-Smith"]})).is_error
+            assert (await c.call_tool("Maria Gonzalez-Smith", {})).is_error
+    said = (tmp_path / "err.txt").read_text()
+    assert said.count('"status": "error"') == 3 and "Gonzalez" not in said, said
 
 
 async def test_a_saved_decision_is_logged_by_its_number(server_factory, audit_path):
