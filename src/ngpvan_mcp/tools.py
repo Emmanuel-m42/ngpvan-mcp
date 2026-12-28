@@ -109,7 +109,7 @@ def resolve(tb: Toolbox, program: str | None, office: str | None) -> tuple[Progr
             raise ToolInputError(f"no office named {office!r}. Offices by program: {offices}", "no office with that name")
         p, o = match[0]
         if program and resolve(tb, program, None)[0].name != p.name:
-            raise ToolInputError(f"{o} is an office of {p.name}, not {program}")
+            raise ToolInputError(f"{o} is an office of {p.name}, not {program}", "that office is another program's")
         return p, o
     if program:
         q = program.strip().lower()

@@ -234,6 +234,7 @@ class AuditedServer(MCPServer):
                     tool=tool.name if tool else "[no such tool]",
                     args={"given": [k if k in takes else "[no such argument]" for k in arguments]},
                     status="error", started=started, error_kind="bad_arguments" if tool else "unknown_tool")
+                raise ToolError(mask_text(str(exc))) from exc.__cause__       # the framework's words repeat what was typed
             raise
 
 
@@ -249,7 +250,8 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
     tb = t.Toolbox(store=store, programs=list(programs if programs is not None else config.programs), config=config)
     audit = audit or AuditLog(config.audit_log)
     guard = Guard(tb, audit)
-    mcp = AuditedServer(audit, name="ngpvan-mcp", instructions=INSTRUCTIONS, version="0.3.0")
+    # At its usual level the framework writes each refusal to stderr as it was said, names and all.
+    mcp = AuditedServer(audit, name="ngpvan-mcp", instructions=INSTRUCTIONS, version="0.3.0", log_level="WARNING")
 
     @mcp.tool(annotations=READ)
     async def data_status() -> dict[str, Any]:
