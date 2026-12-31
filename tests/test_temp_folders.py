@@ -12,6 +12,8 @@ import pytest
 
 from ngpvan_mcp.demo import build
 
+from .conftest import _hold, remove_dead_runs
+
 
 def _left(folder) -> list[str]:
     return sorted(x.name for x in folder.iterdir() if x.name.startswith("ngpvan-mcp-demo-"))
@@ -55,13 +57,15 @@ def test_a_process_that_ends_normally_leaves_nothing(tmp_path):
 def test_a_demo_server_that_is_stopped_leaves_nothing(tmp_path, args, number):
     start = ("import sys; from ngpvan_mcp.cli import review_main as m; sys.exit(m(sys.argv[1:]))" if args[0] == "review" else
              "import sys; from ngpvan_mcp.cli import main as m; sys.exit(m(sys.argv[1:]))")
-    p = subprocess.Popen([sys.executable, "-c", start, *args[1:]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         env=os.environ | {"TMPDIR": str(tmp_path), "NGPVAN_MCP_HTTP_TOKEN": "x" * 32})
+    said = tmp_path / "said.txt"
+    with said.open("w") as out:
+        p = subprocess.Popen([sys.executable, "-c", start, *args[1:]], stdout=out, stderr=out, env=os.environ | {
+            "TMPDIR": str(tmp_path), "NGPVAN_MCP_HTTP_TOKEN": "x" * 32, "PYTHONUNBUFFERED": "1"})
     try:
         end = time.monotonic() + 90
-        while len(_left(tmp_path)) < 3 and time.monotonic() < end:
-            time.sleep(0.1)
-        time.sleep(2)                                              # serving by now
+        while "http://127.0.0.1:" not in said.read_text() and p.poll() is None:       # it says so once it's serving
+            assert time.monotonic() < end, said.read_text()
+            time.sleep(0.05)
         assert _left(tmp_path) and p.poll() is None
         p.send_signal(number)
         p.wait(30)
@@ -69,3 +73,13 @@ def test_a_demo_server_that_is_stopped_leaves_nothing(tmp_path, args, number):
         if p.poll() is None:
             p.kill()
     assert _left(tmp_path) == []
+
+
+def test_the_next_run_removes_a_killed_runs_folder_and_no_other(tmp_path):
+    dead, live, other = (tmp_path / n for n in ("ngpvan-mcp-tests-dead", "ngpvan-mcp-tests-live", "someone-elses"))
+    for folder in (dead, live, other):
+        folder.mkdir()
+        (folder / "alive").touch()
+    with _hold(live):
+        remove_dead_runs(tmp_path)
+        assert not dead.exists() and live.exists() and other.exists()

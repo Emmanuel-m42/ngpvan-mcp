@@ -29,6 +29,7 @@ from ngpvan_mcp.tools import Toolbox
 
 
 RUN = pytest.StashKey[Path]()
+HELD = pytest.StashKey[Any]()
 MEMORY = Path("/dev/shm")            # Linux's folder in memory
 ROOM = 2 * 1024**3
 
@@ -41,6 +42,25 @@ def _run_folder(config) -> Path:
             and shutil.disk_usage(MEMORY).free > ROOM:
         where = MEMORY
     return Path(tempfile.mkdtemp(prefix="ngpvan-mcp-tests-", dir=where))
+
+
+def _hold(folder: Path):
+    """Marks a run's folder as in use, for as long as this process lives: the lock goes with it, however it ends."""
+    held = open(folder / "alive", "w")
+    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    return held
+
+
+def remove_dead_runs(where: Path) -> None:
+    """A run that was killed outright couldn't remove its folder, and in memory that costs memory. Only folders whose own
+    lock nobody holds."""
+    for alive in where.glob("ngpvan-mcp-tests-*/alive"):
+        try:
+            with open(alive, "r+") as mark:
+                fcntl.flock(mark, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                shutil.rmtree(alive.parent, ignore_errors=True)
+        except OSError:              # in use, somebody else's, or gone already
+            continue
 
 
 def _share_templates(folder: Path) -> None:
@@ -67,6 +87,9 @@ def pytest_configure(config):
     """Everything a run puts on disk goes in one folder: pytest's own, the demo copies, and those of any server a test
     starts, which gets the same TMPDIR. It goes away when the run ends, however it ends."""
     folder = config.stash[RUN] = _run_folder(config)
+    if folder.parent == MEMORY:
+        config.stash[HELD] = _hold(folder)
+        remove_dead_runs(MEMORY)
     os.environ["TMPDIR"] = tempfile.tempdir = str(folder)
     _share_templates((folder.parent if hasattr(config, "workerinput") else folder) / "templates")
     # A test's server looks every 0.01 s whether it should stop, not every 0.5 s, which each test with a page waited out.
