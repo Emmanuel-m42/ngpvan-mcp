@@ -269,8 +269,11 @@ def _pull_command(args: argparse.Namespace, config: Config, store: Store) -> int
         print(f"loaded {n} {args.kind} rows")
         return 0
     if args.cmd == "status":
+        # The knocks' pulls, then the survey answers' and codes', which say which they are.
         print(json.dumps(store.rows("SELECT pull_id, window_from, window_to, status, rows, deletions, message "
-                                    "FROM pulls ORDER BY pull_id DESC LIMIT 10"), indent=1))
+                                    "FROM pulls ORDER BY pull_id DESC LIMIT 10")
+                         + store.rows("SELECT resource, pull_id, window_from, window_to, status, rows, deletions, message "
+                                      "FROM answer_pulls ORDER BY pull_id DESC LIMIT 10"), indent=1))
         return 0
     from .export import Puller, PullError
 
@@ -282,7 +285,7 @@ def _pull_command(args: argparse.Namespace, config: Config, store: Store) -> int
 
     async def pull() -> Any:
         try:
-            return await Puller(van, store, config.pull).run()
+            return await Puller(van, store, config.pull, programs=config.programs).run()
         finally:
             await van.aclose()
 

@@ -37,6 +37,15 @@ has the same list with how much each matters if wrong.
 - `GET /people/{vanId}` for one person, whose record has a `districts` array. The docs list `Districts`
   as an `$expand` for `GET /people`. Reading a person is a medium throughput endpoint: about 5 requests
   a second on the middle tier, per key.
+- `ContactsSurveyResponses` and `ContactsActivistCodes` are Changed Entity Export resources, each with its own job. Their
+  columns come from `fields/{resourceType}`; the docs page doesn't list them. Archived codes are left out unless the job
+  says `includeInactive: true`, so the puller says it.
+- `GET /surveyQuestions` and `GET /activistCodes` give the names for the IDs, in pages, and take `statuses` (Active,
+  Archived, Inactive). The puller asks for all three.
+- `GET /people/{vanId}/activistCodes` returns each code with `canvassedBy` and `dateCanvassed`, both null in the docs'
+  example. The puller doesn't call it. It shows that VAN has a place for who recorded a code, and that it can be blank.
+- A code can be applied with no contact history record (`omitActivistCodeContactHistory`), so a code with no knock is
+  ordinary.
 - `GET /apiKeyProfiles` for the committee the key belongs to.
 - The standard error envelope `{"errors": [{"code", "text"}]}`; a 429 carries the wait in its text.
 
@@ -55,8 +64,26 @@ has the same list with how much each matters if wrong.
 - That `GET /people/{vanId}` takes `districts` in `$expand`, from
   [move-coop/parsons](https://github.com/move-coop/parsons) (`parsons/ngpvan/people.py`), which passes it.
 
+## From descriptions of the same tables somewhere else
+
+The columns of the two survey and code exports are taken from these. Both describe VAN's tables as they're copied into a
+data warehouse, not the header of this export:
+
+- Bonterra's Pipeline Data Dictionary, version 4.0 (November 19, 2024), linked from "Developer Documentation for Pipeline
+  Cloud" on help.bonterratech.com.
+- TMC's public [dbt-ngpvan](https://github.com/move-coop/dbt-ngpvan), with the same columns.
+
+They give `ContactsSurveyResponseID` and `ContactsActivistCodeID` as the keys, then `VanID`, `ContactsContactID`,
+`SurveyQuestionID` and `SurveyResponseID` or `ActivistCodeID`, `CanvassedBy`, `CommitteeID`, `DateCanvassed`,
+`DateCreated`, `DateModified`, `InputTypeID`, `ContactTypeID` and a few more. Everything but the key can be blank.
+
 ## Not yet confirmed against a live key
 
+- **Who recorded a survey answer or code.** It is very likely in the export, as `CanvassedBy`, but that isn't confirmed
+  against a live key. If it's missing or blank, the canvasser on the knock is used (`ContactsContactID`). With neither,
+  the answer is in no count and the tools say how many. If the file has neither column, they give no number at all.
+  An answer with a blank `DateCanvassed` takes its knock's date. With no knock either it's in no count, and the tools say how many.
+  The key check tests both columns, and how often the two agree.
 - **The precinct lookup.** This version asks for `districts` on a single person and models the shape of each
   entry in the array. The parser takes the documented
   District Field, a single value or plain text, by field ID or name. The key check reads five people and
@@ -90,7 +117,7 @@ has the same list with how much each matters if wrong.
   exports named "List" and that number, so the number is read from the name when it has that form.
   The demo's names carry a typed name too, "List 35536745-88712 (Harbor turf 12)"; that pairing is modeled.
 - The fake data itself: every committee, program, office, person, ID and count in `demo/riverbend.py`
-  is made up.
+  is made up. So is every question, answer and code in `demo/riverbend_answers.py`.
 
 ## The live key check: `ngpvan-mcp-keycheck`
 
@@ -109,8 +136,11 @@ One read only command runs every check and prints pass, fail or unknown per assu
 7. The contact type and input type lookups.
 8. With a precinct tracker set: `GET /districtFields`, and five people with `$expand=districts`. Does the
    precinct field exist, and does a person carry its value?
+9. For survey answers and for activist codes: the columns, the deletion type, a one day export, whether it shows who
+   recorded each one and the knock it goes with, whether those two agree, and the names for the IDs. Door counts don't rest on
+   any of these.
 
 `--end-to-end` then runs the full puller into a temporary database and the reporting tools against
 it. The report records shapes only (headers, field names, ID types, counts of distinct values),
 never voter rows, voter IDs, precincts or names. `--demo` runs it against the fake VAN, and
-`--demo-break minivan_ids` or `--demo-break columns` shows a failure.
+`--demo-break minivan_ids`, `columns`, `recorder` or `recorder_and_knock` shows a failure.

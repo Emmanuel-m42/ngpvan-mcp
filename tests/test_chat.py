@@ -17,7 +17,7 @@ from ngpvan_mcp import roster as r
 from ngpvan_mcp import tools as t
 from ngpvan_mcp.accounts import why_counted
 from ngpvan_mcp.audit import AuditLog
-from ngpvan_mcp.chat import STARTERS, Chat, Session, _md
+from ngpvan_mcp.chat import MAX_STEPS, STARTERS, Chat, Session, _md
 from ngpvan_mcp.config import Config
 from ngpvan_mcp.demo import riverbend as rb
 from ngpvan_mcp.demo.build import demo_store_path
@@ -70,9 +70,24 @@ def test_starter_questions_answer_through_the_tools(chat):
     assert "Yes, ours" in html and "Review all" not in html                # the card under the answer
     assert "RCF Canvass" not in html      # the office asked about, not the program
     assert "canvasser_pace" in _ask(c, review, "Who's behind pace this week?")
+    html = _ask(c, review, "What are people saying at the doors?")
+    assert "survey_results" in html and "Mayor support: support" in html
     html = _ask(c, review, "Who knocked but isn't on our roster?")
     assert "find_accounts" in html and "knocked doors but aren&#x27;t on the roster" in html
     assert "might be yours" not in html
+
+
+@pytest.mark.parametrize("change,says", [
+    ("DELETE FROM answer_pulls", ("Survey answers aren&#x27;t loaded", "isn&#x27;t zero", "The reason: no pull has loaded them yet.")),
+    ("UPDATE survey_responses SET recorded_by = NULL, contact_id = NULL", ("VAN shows neither who recorded the answers", "isn&#x27;t zero"))])
+def test_the_starter_about_the_doors_says_what_isnt_there(chat, change, says):
+    """With no survey pull, or nothing to say whose an answer is, the suggested question gets a plain reason and no error."""
+    c, review, store = chat
+    with store.tx() as db:
+        db.execute(change)
+    html = _ask(c, review, "What are people saying at the doors?")
+    assert "survey_results" in html and all(s in html for s in says), html
+    assert "Mayor support" not in html
 
 
 def test_asked_to_make_an_account_it_gives_the_offices_page_and_makes_nothing(chat):
@@ -346,6 +361,21 @@ async def test_a_search_never_gives_more_of_a_name_than_was_typed(store_chat, pr
     for part in ("Pike", "Jordan Pik"):
         got = await find(part)
         assert got["found"] == 0 and "Can't find someone?" in got["not_found"]
+
+
+def test_a_model_that_keeps_looking_still_answers(store_chat):
+    """Found on the model run: a question about why ran out of steps, and the page had nothing to show."""
+    chat, _, p = store_chat
+
+    class Digs:
+        async def chat(self, messages, tools, answer_now=False):
+            if answer_now:
+                return {"content": "The data doesn't say why.", "tool_calls": []}
+            return {"content": "", "tool_calls": [{"id": "1", "name": "data_status", "arguments": {}}]}
+
+    chat.model = Digs()
+    out = chat.ask("s", p, "why did it go up?")
+    assert out[1].kind == "answer" and out[1].text == "The data doesn't say why." and len(out[1].calls) == MAX_STEPS - 1
 
 
 def test_a_tool_call_with_no_program_is_about_the_program_the_page_is_on(store_chat):

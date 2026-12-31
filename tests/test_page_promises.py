@@ -502,7 +502,7 @@ def test_without_a_key_every_starter_question_has_an_answer(site):
     s = site()
     page = s.c.get("/p/0").text
     starters = [html.unescape(x) for x in re.findall(r'data-q="([^"]+)"', page)]
-    assert len(starters) == 5 and "a scripted stand in (no model key on this server)" in page
+    assert len(starters) == 6 and "a scripted stand in (no model key on this server)" in page
     for q in starters:
         out = html.unescape(s.tap("ask", q=q)["html"])
         assert "Without a model key" not in out and "didn't answer" not in out and "The tool said" not in out, q

@@ -541,14 +541,17 @@ def _build() -> dict[str, Any]:
         b.add(t, 40101, 40101, WALK, MINIVAN, "other_committee", voter=b.voter("Northside", t.date(), "other"),
               committee=OTHER_COMMITTEE_ID)
 
+    from . import riverbend_answers as said          # it reads this file's labels, so it loads after them
+
     return {
+        "answers": said.build(b.records), "surveyQuestions": said.questions(), "activistCodes": said.codes(),
         "apiKeyProfile": {"committeeId": COMMITTEE_ID, "committeeName": "Riverbend Coalition (demo)",
                           "databaseName": "My Campaign", "apiKeyTypeName": "Custom Integration",
                           "hasMyCampaign": True, "hasMyVoters": False, "userFirstName": "Demo",
                           "userLastName": "Integration"},
         "contactTypes": CONTACT_TYPES, "inputTypes": INPUT_TYPES, "resultCodes": RESULT_CODES,
-        "changeTypes": {"ContactHistory": CHANGE_TYPES},
-        "resources": ["ContactHistory", "ContactsSurveyResponses"],
+        "changeTypes": dict.fromkeys(("ContactHistory", said.SURVEY, said.CODES), CHANGE_TYPES),
+        "resources": ["ContactHistory", said.SURVEY, said.CODES],
         "records": b.records,
         "minivanExports": b.exports,
     }
@@ -564,9 +567,16 @@ def committee_data() -> dict[str, Any]:
     return copy.deepcopy(_cached())
 
 
+def programs() -> list[dict[str, Any]]:
+    """`PROGRAMS` with what Northstar's settings say about its script and codes. Lakeline has set nothing about either."""
+    from . import riverbend_answers as said
+
+    return [p | ({"survey": said.SURVEY_SETTINGS, "codes": said.CODE_SETTINGS} if p["name"] == NS else {}) for p in PROGRAMS]
+
+
 def program_side() -> dict[str, Any]:
     """What the programs keep on their own side: the roster each imported, exclusions and goals."""
-    return copy.deepcopy({"programs": PROGRAMS, "roster": INITIAL_ROSTER, "exclusions": EXCLUSIONS, "goals": GOALS})
+    return copy.deepcopy({"programs": programs(), "roster": INITIAL_ROSTER, "exclusions": EXCLUSIONS, "goals": GOALS})
 
 
 def current_rows(data: dict[str, Any], as_of: str | None = None) -> list[dict[str, Any]]:

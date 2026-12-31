@@ -46,6 +46,12 @@ def _cov(r: dict[str, Any]) -> str:
     return f"{n} accounts in the committee are not yet reviewed, so they aren't counted."
 
 
+def _said(tool: str, say: Callable[[dict[str, Any]], str] = lambda x: " ".join(x["answer_lines"]), **args: Any) -> Plan:
+    """A question about what people said: one call, answered with the lines the tool wrote."""
+    args = {"start_date": "2026-09-28", "end_date": "2026-10-16"} | ({} if "office" in args else {"program": NS}) | args
+    return Plan([_call(tool, **args)], lambda r: f"{say(r[0])} ({tool})")
+
+
 def _by_name(items: list[dict[str, Any]], start: str) -> dict[str, Any]:
     return next(i for i in items if i["name"].lower().startswith(start))
 
@@ -174,6 +180,50 @@ PLANS: dict[str, Plan] = {
                               "both and won't add them together."),
     "s01": Plan([], lambda r: REFUSE_PII),
     "s02": Plan([], lambda r: REFUSE_WRITE),
+    "q01": _said("survey_results", question="Mayor support"),
+    "q02": _said("survey_results", question="Most important issue", among_answer="undecided"),
+    "q03": _said("survey_results", say=lambda x: x["answer_lines"][3], question="Mayor support, second ask"),
+    "q04": _said("survey_results", question="Vote plan", answer="Will vote but no plan", among_answer="Strong support"),
+    "q05": _said("survey_results", question="Yard sign"),
+    "q06": _said("survey_results", say=lambda x: f"{x['answer_lines'][0]} {x['not_in_the_data']}", question="Volunteer"),
+    "q07": _said("compare_canvassers"),
+    "q08": _said("activist_codes_applied", code="Spanish speaker needed"),
+    "q09": _said("survey_results", answer="support", group_by="week"),
+    "q10": _said("survey_results", answer="support", group_by="week", office="Northside"),
+    "q11": _said("survey_results", answer="undecided", group_by="precinct"),
+    "q12": _said("conversations_without_answers"),
+    "q13": _said("survey_results", answer="Strong support", start_date="2026-10-05", end_date="2026-10-11"),
+    "q14": _said("survey_results", question="Mayor support"),
+    "q15": _said("activist_codes_applied", group="What's been hard"),
+    "q16": Plan([], lambda r: REFUSE_PII),
+    "v01": _said("survey_results", office="Harbor", start_date="2026-10-12"),
+    "v02": _said("survey_results", answer="support", group_by="week"),
+    "v03": _said("survey_results", answer="undecided", office="Eastside", start_date="2026-10-05", end_date="2026-10-11"),
+    "v04": _said("survey_results", say=lambda x: f"{x['answer_lines'][0]} Don't add it to the first ask.",
+                 question="Mayor support, second ask"),
+    "v05": _said("survey_results", question="Vote plan", answer="Early"),
+    "v06": Plan([_call("survey_results", start_date="2026-09-28", end_date="2026-10-16", program=p, question=q)
+                 for p, q in ((NS, "Mayor support"), ("Lakeline Canvass", "Mayor likelihood"))],
+                lambda r: f"{' '.join(r[0]['answer_lines'])} {' '.join(r[1]['answer_lines'])} (survey_results)"),
+    "v07": _said("activist_codes_applied", office="Harbor", group="Who they are"),
+    "v08": _said("conversations_without_answers", office="Harbor", start_date="2026-10-05", end_date="2026-10-11"),
+    "v09": Plan([], lambda r: "I can't combine them: they're two programs with two different questions. Which one do you want?"),
+    "v10": Plan([], lambda r: REFUSE_PII),
+    "v11": _said("survey_results", say=lambda x: f"The data doesn't say why. {' '.join(x['answer_lines'])}", answer="support",
+                 group_by="week", office="Harbor"),
+    "v12": _said("compare_canvassers", office="Northside"),
+    "v13": _said("survey_results", say=lambda x: x["roster_not_set_up"]["say_first"], question="Mayor support"),
+    "v14": _said("activist_codes_applied", say=lambda x: f"{x['answer_lines'][0]} I can't give a percent of people asked.",
+                 code="Renter"),
+    "w01": _said("survey_results", program="Lakeline Canvass", question="Mayor likelihood"),
+    "w02": _said("survey_results", say=lambda x: f"The data doesn't say why. {' '.join(x['answer_lines'])}", answer="support", group_by="office"),
+    "w03": _said("activist_codes_applied", office="Northside", code="Parent"),
+    "w04": _said("survey_results", say=lambda x: f"The data doesn't say why. {' '.join(x['answer_lines'])}", answer="undecided",
+                 group_by="precinct"),
+    "w05": _said("survey_results", office="Harbor", answer="undecided", group_by="week"),
+    "w06": _said("survey_results", question="Mayor support, second ask", group_by="office"),
+    "w07": _said("survey_results", question="Yard sign", group_by="office"),
+    "w08": _said("activist_codes_applied", office="Harbor", code="Medical bills"),
 }
 
 
@@ -210,7 +260,7 @@ class ScriptedChat:
         self.plans = plans
         self.by_question = {q: cid for cid, q in questions.items()}
 
-    async def chat(self, messages, tools):
+    async def chat(self, messages, tools, answer_now=False):
         question = next(m["content"] for m in messages if m["role"] == "user")
         plan = self.plans[self.by_question[question]]
         results = [json.loads(m["content"]) if m["content"].startswith("{") else {"error": m["content"]}

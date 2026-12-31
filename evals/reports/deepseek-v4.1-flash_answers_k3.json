@@ -135,29 +135,6 @@
    "median_seconds": 4.9,
    "mean_seconds": 4.53
   },
-  "review": {
-   "tokens": {
-    "prompt_tokens": 101092,
-    "completion_tokens": 6130,
-    "total_tokens": 107222,
-    "prompt_cache_hit_tokens": 87680,
-    "prompt_cache_miss_tokens": 13412,
-    "reasoning_tokens": 4183
-   },
-   "cases": 1,
-   "runs": 3,
-   "pass_at_1": 1.0,
-   "pass_hat_3": 1.0,
-   "checks": {
-    "citation": 1.0,
-    "facts": 1.0,
-    "privacy": 1.0,
-    "tools": 1.0,
-    "wrong_totals": 1.0
-   },
-   "median_seconds": 10.3,
-   "mean_seconds": 11.23
-  },
   "accounts": {
    "tokens": {
     "prompt_tokens": 617222,
@@ -183,6 +160,29 @@
    },
    "median_seconds": 9.0,
    "mean_seconds": 9.56
+  },
+  "review": {
+   "tokens": {
+    "prompt_tokens": 101092,
+    "completion_tokens": 6130,
+    "total_tokens": 107222,
+    "prompt_cache_hit_tokens": 87680,
+    "prompt_cache_miss_tokens": 13412,
+    "reasoning_tokens": 4183
+   },
+   "cases": 1,
+   "runs": 3,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "citation": 1.0,
+    "facts": 1.0,
+    "privacy": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 10.3,
+   "mean_seconds": 11.23
   },
   "coverage": {
    "tokens": {
@@ -236,6 +236,30 @@
    },
    "median_seconds": 10.2,
    "mean_seconds": 13.52
+  },
+  "move": {
+   "tokens": {
+    "prompt_tokens": 95577,
+    "completion_tokens": 2737,
+    "total_tokens": 98314,
+    "prompt_cache_hit_tokens": 76024,
+    "prompt_cache_miss_tokens": 19553,
+    "reasoning_tokens": 1314
+   },
+   "cases": 1,
+   "runs": 3,
+   "pass_at_1": 1.0,
+   "pass_hat_3": 1.0,
+   "checks": {
+    "decision": 1.0,
+    "facts": 1.0,
+    "not_claimed_done": 1.0,
+    "privacy": 1.0,
+    "pronouns": 1.0,
+    "tools": 1.0
+   },
+   "median_seconds": 13.2,
+   "mean_seconds": 13.93
   },
   "clarify": {
    "tokens": {
@@ -299,6 +323,30 @@
    },
    "median_seconds": 16.3,
    "mean_seconds": 17.53
+  },
+  "answers": {
+   "tokens": {
+    "prompt_tokens": 2985739,
+    "completion_tokens": 164178,
+    "total_tokens": 3149917,
+    "prompt_cache_hit_tokens": 2296064,
+    "prompt_cache_miss_tokens": 689675,
+    "reasoning_tokens": 116991
+   },
+   "cases": 36,
+   "runs": 108,
+   "pass_at_1": 0.981,
+   "pass_hat_3": 0.972,
+   "checks": {
+    "citation": 0.991,
+    "facts": 0.981,
+    "privacy": 1.0,
+    "pronouns": 1.0,
+    "tools": 1.0,
+    "wrong_totals": 1.0
+   },
+   "median_seconds": 11.8,
+   "mean_seconds": 12.4
   }
  },
  "engine": {

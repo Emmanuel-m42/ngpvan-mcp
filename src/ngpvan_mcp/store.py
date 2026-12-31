@@ -18,6 +18,10 @@ Making one puts it on the roster from that day.
 `voter_precincts` holds the precinct of each person attempted and nothing else
 about them. `contacts` itself is never edited to change a count.
 
+`survey_responses` and `codes_applied` hold what was recorded about people, by
+ID only, and `survey_questions`, `survey_answers` and `activist_codes` the
+names for those IDs.
+
 Nothing in this file decides that an account is ours. Only an explicit
 person action writes the roster or the program's rule (`rules`): making an
 account, an import the person runs, or a decision in the review page or the
@@ -172,10 +176,60 @@ CREATE TABLE IF NOT EXISTS decisions (
     undone_by INTEGER,
     detail TEXT                             -- JSON {words, before, after}: what it did, in plain words
 );
+
+CREATE TABLE IF NOT EXISTS answer_pulls (    -- pulls of survey answers and codes. Apart from `pulls`, which stays ContactHistory's
+    pull_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    resource TEXT NOT NULL, job_id INTEGER, window_from TEXT NOT NULL, window_to TEXT NOT NULL,
+    status TEXT NOT NULL, rows INTEGER DEFAULT 0, deletions INTEGER DEFAULT 0, files INTEGER DEFAULT 0,
+    files_expire TEXT, columns TEXT, started_at TEXT NOT NULL, finished_at TEXT, message TEXT
+);
+
+CREATE TABLE IF NOT EXISTS survey_responses (
+    record_id INTEGER PRIMARY KEY,          -- ContactsSurveyResponseID
+    van_id INTEGER, contact_id INTEGER,     -- contact_id: the knock it was recorded with, when VAN says
+    question_id INTEGER, answer_id INTEGER,
+    recorded_by INTEGER, committee_id INTEGER,
+    date_created TEXT, date_canvassed TEXT, canvass_date TEXT,
+    input_type_id INTEGER, contact_type_id INTEGER, change_type_id INTEGER,
+    deleted INTEGER NOT NULL DEFAULT 0, extra TEXT, pull_id INTEGER, pulled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS survey_responses_contact ON survey_responses (contact_id);
+
+CREATE TABLE IF NOT EXISTS codes_applied (
+    record_id INTEGER PRIMARY KEY,          -- ContactsActivistCodeID
+    van_id INTEGER, contact_id INTEGER,
+    code_id INTEGER,
+    recorded_by INTEGER, committee_id INTEGER,
+    date_created TEXT, date_canvassed TEXT, canvass_date TEXT,
+    input_type_id INTEGER, contact_type_id INTEGER, change_type_id INTEGER,
+    deleted INTEGER NOT NULL DEFAULT 0, extra TEXT, pull_id INTEGER, pulled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS codes_applied_contact ON codes_applied (contact_id);
+
+CREATE TABLE IF NOT EXISTS survey_questions ( -- names only, from GET /surveyQuestions
+    question_id INTEGER PRIMARY KEY, name TEXT, medium_name TEXT, short_name TEXT, script_question TEXT, cycle INTEGER, status TEXT
+);
+CREATE TABLE IF NOT EXISTS survey_answers (
+    question_id INTEGER NOT NULL, answer_id INTEGER NOT NULL, name TEXT, medium_name TEXT, short_name TEXT,
+    place INTEGER,                          -- its place on the script
+    PRIMARY KEY (question_id, answer_id)
+);
+CREATE TABLE IF NOT EXISTS activist_codes (  -- names only, from GET /activistCodes
+    code_id INTEGER PRIMARY KEY, name TEXT, medium_name TEXT, short_name TEXT, type TEXT, status TEXT
+);
 """
 
 ROLES = ("canvasser", "organizer")
 STATUSES = ("ours", "not_ours", "maybe")
+# The two resources loaded beside ContactHistory: VAN's name for each, its table, and its own columns there.
+SURVEY, CODES = "ContactsSurveyResponses", "ContactsActivistCodes"
+ANSWER_TABLES = {SURVEY: ("survey_responses", ("question_id", "answer_id")), CODES: ("codes_applied", ("code_id",))}
+_SHARED = ("record_id", "van_id", "contact_id", "recorded_by", "committee_id", "date_created", "date_canvassed", "canvass_date",
+           "input_type_id", "contact_type_id", "change_type_id", "deleted", "extra", "pull_id", "pulled_at")
+
+
+def _pulls(resource: str) -> str:
+    return "answer_pulls" if resource in ANSWER_TABLES else "pulls"
 
 
 def now_utc() -> str:
@@ -283,15 +337,35 @@ class Store:
     def lookup(self, kind: str) -> dict[int, str]:
         return {r["id"]: r["name"] for r in self.rows("SELECT id, name FROM lookups WHERE kind = ?", kind)}
 
-    def precincts_wanted(self, limit: int | None) -> list[int]:
+    def precincts_wanted(self, limit: int | None, at_door: Callable[[str | None, str | None], bool] | None = None) -> list[int]:
         """People attempted whose precinct isn't known yet: those knocked by accounts on a roster first, the most
-        recent first."""
+        recent first. `at_door` says whether a contact type and an input type are a door, by any program's rule."""
         rows = self.rows(
             "SELECT c.van_id AS v FROM contacts c LEFT JOIN voter_precincts p ON p.van_id = c.van_id "
             "LEFT JOIN (SELECT DISTINCT van_user_id AS u FROM roster WHERE status = 'ours') r ON r.u = c.canvassed_by "
             "WHERE p.van_id IS NULL AND c.van_id IS NOT NULL AND c.deleted = 0 GROUP BY c.van_id "
             "ORDER BY max(r.u IS NOT NULL) DESC, max(c.canvass_date) DESC, c.van_id LIMIT ?", -1 if limit is None else limit)
-        return [r["v"] for r in rows]
+        got = [r["v"] for r in rows]
+        if limit is not None and len(got) >= limit:
+            return got
+        # Then people with no knock here but an answer or a code that could count: recorded at a door, by somebody, and not taken
+        # back. A call or an upload is in no count, so one big upload can't use up every pull's lookups.
+        both = " UNION ALL ".join(
+            f"SELECT coalesce(s.van_id, k.van_id) AS v, coalesce(s.recorded_by, k.canvassed_by) AS u, coalesce(s.canvass_date, k.canvass_date) AS d, "
+            f"coalesce(s.contact_type_id, k.contact_type_id) AS c, coalesce(s.input_type_id, k.input_type_id) AS i FROM {t} s "
+            "LEFT JOIN contacts k ON k.contact_id = s.contact_id WHERE s.deleted = 0 AND coalesce(k.deleted, 0) = 0"
+            for t, _ in ANSWER_TABLES.values())
+        contact_types, input_types = self.lookup("contact_type"), self.lookup("input_type")
+        kinds = [(r["c"], r["i"]) for r in self.rows(f"SELECT DISTINCT c, i FROM ({both})")
+                 if at_door is None or at_door(contact_types.get(r["c"]), input_types.get(r["i"]))]
+        more = self.rows(
+            f"SELECT s.v AS v FROM ({both}) s LEFT JOIN voter_precincts p ON p.van_id = s.v "
+            "LEFT JOIN (SELECT DISTINCT van_user_id AS u FROM roster WHERE status = 'ours') r ON r.u = s.u "
+            "JOIN (SELECT json_extract(value, '$[0]') AS c, json_extract(value, '$[1]') AS i FROM json_each(?)) t ON t.c IS s.c AND t.i IS s.i "
+            "WHERE p.van_id IS NULL AND s.v IS NOT NULL AND s.u IS NOT NULL AND s.v NOT IN (SELECT van_id FROM contacts "
+            "WHERE deleted = 0 AND van_id IS NOT NULL) GROUP BY s.v ORDER BY max(r.u IS NOT NULL) DESC, max(s.d) DESC, s.v LIMIT ?",
+            json.dumps(kinds), -1 if limit is None else limit - len(got))
+        return got + [r["v"] for r in more]
 
     def set_precincts(self, items: Iterable[tuple[int, str | None]], at: str) -> None:
         with self.tx() as db:
@@ -308,23 +382,96 @@ class Store:
 
     def start_pull(self, resource: str, window_from: str, window_to: str, at: str | None = None) -> int:
         with self.tx() as db:
-            cur = db.execute("INSERT INTO pulls (resource, window_from, window_to, status, started_at) "
+            cur = db.execute(f"INSERT INTO {_pulls(resource)} (resource, window_from, window_to, status, started_at) "
                              "VALUES (?,?,?,?,?)", (resource, window_from, window_to, "running", at or now_utc()))
             return int(cur.lastrowid or 0)
 
     def finish_pull(self, pull_id: int, *, status: str, job_id: int | None = None, rows: int = 0,
                     deletions: int = 0, files: int = 0, files_expire: str | None = None,
-                    columns: list[str] | None = None, message: str | None = None, at: str | None = None) -> None:
+                    columns: list[str] | None = None, message: str | None = None, at: str | None = None,
+                    resource: str = "ContactHistory") -> None:
         with self.tx() as db:
-            db.execute("UPDATE pulls SET status=?, job_id=?, rows=?, deletions=?, files=?, files_expire=?, "
+            db.execute(f"UPDATE {_pulls(resource)} SET status=?, job_id=?, rows=?, deletions=?, files=?, files_expire=?, "
                        "columns=?, finished_at=?, message=? WHERE pull_id=?",
                        (status, job_id, rows, deletions, files, files_expire,
                         json.dumps(columns) if columns is not None else None, at or now_utc(), message, pull_id))
 
     def cursor(self, resource: str) -> str | None:
         """The end of the last good pull's window: where the next one starts (less an overlap)."""
-        r = self.one("SELECT max(window_to) AS t FROM pulls WHERE resource = ? AND status = 'ok'", resource)
+        r = self.one(f"SELECT max(window_to) AS t FROM {_pulls(resource)} WHERE resource = ? AND status = 'ok'", resource)
         return r["t"] if r else None
+
+    # -- survey answers and codes ----------------------------------------
+
+    def upsert_answers(self, resource: str, rows: Iterable[dict[str, Any]], pull_id: int, pulled_at: str) -> int:
+        """Survey answers or codes applied, inserted or replaced by VAN's own ID for the record: the newest pull wins. One taken
+        back keeps what it said before where the newer row is blank, so its date and its knock aren't lost with it."""
+        table, own = ANSWER_TABLES[resource]
+        columns = (*_SHARED, *own)
+        sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({','.join('?' * len(columns))}) ON CONFLICT (record_id) DO UPDATE SET "
+        newest = sql + ", ".join(f"{c} = excluded.{c}" for c in columns)
+        taken_back = sql + ", ".join(f"{c} = coalesce(excluded.{c}, {c})" for c in columns)
+        n = 0
+        with self.tx() as db:
+            for r in rows:
+                r = r | {"canvass_date": (r.get("date_canvassed") or "")[:10] or None, "deleted": 1 if r.get("deleted") else 0,
+                         "extra": json.dumps(r.get("extra") or {}, sort_keys=True), "pull_id": pull_id, "pulled_at": pulled_at}
+                db.execute(taken_back if r["deleted"] else newest, [r.get(c) for c in columns])
+                n += 1
+        return n
+
+    def answers(self, resource: str, start: str, end: str) -> list[dict[str, Any]]:
+        """Survey answers or codes in the dates, each beside the knock it was recorded with (`k_` columns, empty when VAN
+        links none or it isn't loaded). A record with no date of its own takes its knock's."""
+        table, _ = ANSWER_TABLES[resource]
+        return self.rows(
+            "SELECT s.*, k.contact_id AS k_id, k.van_id AS k_van, k.canvassed_by AS k_by, k.committee_id AS k_committee, "
+            "k.contact_type_id AS k_contact_type, k.input_type_id AS k_input_type, k.date_canvassed AS k_at, "
+            f"k.canvass_date AS k_day, k.deleted AS k_deleted FROM {table} s LEFT JOIN contacts k ON k.contact_id = s.contact_id "
+            "WHERE coalesce(s.canvass_date, k.canvass_date) BETWEEN ? AND ? ORDER BY s.record_id", start, end)
+
+    def undated(self, resource: str, committee_id: int) -> dict[int | None, int]:
+        """How many records of each question or code have no date of their own and no knock to take one from, so they fit no
+        dates anyone asks about. One that shows no committee is in this too: nothing says it isn't this one's."""
+        table, own = ANSWER_TABLES[resource]
+        return {r["what"]: r["n"] for r in self.rows(
+            f"SELECT s.{own[0]} AS what, count(*) AS n FROM {table} s LEFT JOIN contacts k ON k.contact_id = s.contact_id "
+            "WHERE coalesce(s.canvass_date, k.canvass_date) IS NULL AND s.deleted = 0 "
+            "AND coalesce(s.committee_id, k.committee_id, ?) = ? GROUP BY 1", committee_id, committee_id)}
+
+    def recorded_with(self, resource: str, start: str, end: str) -> list[dict[str, Any]]:
+        """The question or code (`what`) of every record VAN links to a knock in the dates, whatever date the record has itself."""
+        table, own = ANSWER_TABLES[resource]
+        return self.rows(f"SELECT DISTINCT s.contact_id, s.{own[0]} AS what FROM {table} s JOIN contacts k ON k.contact_id = s.contact_id "
+                         "WHERE k.canvass_date BETWEEN ? AND ? AND s.deleted = 0", start, end)
+
+    def set_questions(self, items: Iterable[dict[str, Any]]) -> None:
+        with self.tx() as db:
+            for q in items:
+                qid = int(q["surveyQuestionId"])
+                db.execute("INSERT OR REPLACE INTO survey_questions VALUES (?,?,?,?,?,?,?)", (
+                    qid, q.get("name"), q.get("mediumName"), q.get("shortName"), q.get("scriptQuestion"), q.get("cycle"),
+                    q.get("status")))
+                db.execute("DELETE FROM survey_answers WHERE question_id = ?", (qid,))
+                db.executemany("INSERT OR REPLACE INTO survey_answers VALUES (?,?,?,?,?,?)", [
+                    (qid, int(a["surveyResponseId"]), a.get("name"), a.get("mediumName"), a.get("shortName"), i)
+                    for i, a in enumerate(q.get("responses") or [])])
+
+    def set_codes(self, items: Iterable[dict[str, Any]]) -> None:
+        with self.tx() as db:
+            db.executemany("INSERT OR REPLACE INTO activist_codes VALUES (?,?,?,?,?,?)", [
+                (int(c["activistCodeId"]), c.get("name"), c.get("mediumName"), c.get("shortName"), c.get("type"), c.get("status"))
+                for c in items])
+
+    def answer_pull(self, resource: str) -> dict[str, Any]:
+        """How loading survey answers or codes last went: `ok` and `failed`, the latest pull of each kind if any, and `made`,
+        whether this database has the tables at all (one made before them and opened read only doesn't)."""
+        try:
+            ok, failed = (self.one("SELECT window_to, finished_at, message FROM answer_pulls WHERE resource = ? AND status = ? "
+                                   "ORDER BY pull_id DESC LIMIT 1", resource, s) for s in ("ok", "failed"))
+        except sqlite3.OperationalError:
+            return {"made": False, "ok": None, "failed": None}
+        return {"made": True, "ok": ok, "failed": failed}
 
     def upsert_minivan_export(self, export: dict[str, Any]) -> None:
         with self.tx() as db:

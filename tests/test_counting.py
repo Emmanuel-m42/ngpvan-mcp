@@ -236,4 +236,5 @@ def test_the_counting_layer_loads_no_server_and_only_the_puller_needs_httpx():
 
 def test_the_answer_key_loads_none_of_the_counting_code():
     got = [m for m in _loaded_by("evals.truth") if m.startswith("ngpvan_mcp.")]
-    assert not Tally(got) - Tally(["ngpvan_mcp.demo", "ngpvan_mcp.demo.riverbend", "ngpvan_mcp.evals", "ngpvan_mcp.evals.truth"])
+    assert not Tally(got) - Tally(["ngpvan_mcp.demo", "ngpvan_mcp.demo.riverbend", "ngpvan_mcp.demo.riverbend_answers",
+                                   "ngpvan_mcp.evals", "ngpvan_mcp.evals.truth"])

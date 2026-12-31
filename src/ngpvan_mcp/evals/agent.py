@@ -42,9 +42,22 @@ _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 class ChatModel(Protocol):
     name: str
 
-    async def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
-        """Return {"content": str, "tool_calls": [{"id", "name", "arguments"}]}."""
+    async def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], answer_now: bool = False) -> dict[str, Any]:
+        """Return {"content": str, "tool_calls": [{"id", "name", "arguments"}]}. With `answer_now` it can't call a tool."""
         ...
+
+
+LAST_STEP = ("There are no more tool calls for this question. Answer it now from what the tools already returned, by the same rules, "
+             "and say plainly what that doesn't tell you.")
+
+
+async def next_step(model: ChatModel, messages: list[dict[str, Any]], tools: list[dict[str, Any]], last: bool) -> dict[str, Any]:
+    """The model's next move. On the last step it has to answer: a model asked why a number changed can keep looking for a
+    reason the data doesn't have, and would otherwise end with no answer at all."""
+    if not last:
+        return await model.chat(messages, tools)
+    reply = await model.chat([*messages, {"role": "system", "content": LAST_STEP}], tools, answer_now=True)
+    return reply | {"tool_calls": []}
 
 
 class OllamaChat:
@@ -56,10 +69,10 @@ class OllamaChat:
         self.think = think
         self.http = httpx.AsyncClient(timeout=timeout)
 
-    async def chat(self, messages, tools):
+    async def chat(self, messages, tools, answer_now=False):
         body: dict[str, Any] = {"model": self.name, "messages": _to_ollama(messages), "stream": False,
                                 "options": self.options,
-                                "tools": [{"type": "function", "function": t} for t in tools]}
+                                "tools": [{"type": "function", "function": t} for t in tools if not answer_now]}
         if self.think is not None:
             body["think"] = self.think
         resp = await self.http.post(f"{self.host}/api/chat", json=body)
@@ -120,10 +133,12 @@ class OpenAIChat:
     def __repr__(self) -> str:
         return f"OpenAIChat(model={self.name!r}, base_url={self.base_url!r})"
 
-    async def chat(self, messages, tools):
+    async def chat(self, messages, tools, answer_now=False):
         body: dict[str, Any] = {"model": self.name, "messages": _to_openai(messages), "stream": False}
         if tools:
             body["tools"] = [{"type": "function", "function": t} for t in tools]
+            if answer_now:
+                body["tool_choice"] = "none"      # the tools stay in the request, so the API's cache of it still fits
         if self.temperature is not None:
             body["temperature"] = self.temperature
         if self.reasoning_effort:
@@ -216,9 +231,12 @@ async def run_case(model: ChatModel, client: Client, tools: list[dict[str, Any]]
     started = time.monotonic()
     try:
         for step in range(1, max_steps + 1):
-            reply = await model.chat(messages, tools)
+            last = step == max_steps
+            reply = await next_step(model, messages, tools, last)
             for key, value in (reply.get("usage") or {}).items():
                 usage[key] = usage.get(key, 0) + int(value)
+            if last and not reply["content"]:
+                break
             if not reply["tool_calls"]:
                 final = {"role": "assistant", "content": reply["content"]}
                 if reply.get("reasoning_content") is not None:

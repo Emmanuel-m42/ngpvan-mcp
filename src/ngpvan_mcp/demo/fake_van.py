@@ -22,6 +22,10 @@ describe it:
   `GET /people/{vanId}?$expand=districts` gives a person's districts; the docs
   name that array but not its shape, so this uses the documented District
   Field with the one value that applies (modeled).
+- Survey answers and activist codes applied are exported the same way. An
+  archived code's records are in the file only when the job says
+  `includeInactive`. `GET /surveyQuestions` and `/activistCodes` page, and
+  leave out archived ones unless `statuses` asks for them.
 - A 429 carries the wait in the error text, with no Retry-After header.
 
 Downloads are served from a separate fake file host, which rejects any
@@ -42,6 +46,7 @@ from typing import Any
 import httpx
 
 from . import riverbend
+from . import riverbend_answers as said
 
 DEMO_APP_NAME = "ngpvan-mcp-demo"
 DEMO_API_KEY = "00000000-0000-4000-8000-000000000000|1"
@@ -66,7 +71,8 @@ class FakeVan:
 
     def __init__(self, data: dict[str, Any] | None = None, *, now: str = riverbend.PULL_TIMES[-1],
                  polls_to_complete: int = 2, rate_limit_every: int = 0, columns: list[str] | None = None,
-                 fail_jobs: bool = False, canvasser_id_offset: int = 0, no_districts: bool = False) -> None:
+                 fail_jobs: bool = False, canvasser_id_offset: int = 0, no_districts: bool = False,
+                 hidden: tuple[str, ...] = (), not_granted: tuple[str, ...] = (), no_names: bool = False) -> None:
         self.data = copy.deepcopy(data if data is not None else riverbend.committee_data())
         self.now = now
         self.polls_to_complete = polls_to_complete
@@ -74,6 +80,10 @@ class FakeVan:
         self.columns = columns or riverbend.CORE_COLUMNS + riverbend.OFFERED_COLUMNS
         self.fail_jobs = fail_jobs
         self.no_districts = no_districts      # a key that isn't allowed to read people or district fields
+        # Survey answers and codes: columns this VAN doesn't have, resources this key can't export, and no names for IDs.
+        self.hidden = {c.lower() for c in hidden}
+        self.data["resources"] = [r for r in self.data["resources"] if r not in not_granted]
+        self.no_names = no_names
         # A broken variant for the key check: MiniVAN canvasser IDs that don't equal CanvassedBy.
         self.canvasser_id_offset = canvasser_id_offset
         self.jobs: dict[int, dict[str, Any]] = {}
@@ -120,8 +130,8 @@ class FakeVan:
             if resource not in self.data["resources"]:
                 return _err(404, "NOT_FOUND", "Resource type not found.")
             if resource != "ContactHistory":
-                return httpx.Response(200, json=[{"fieldName": "ContactsSurveyResponseID", "fieldType": "N",
-                                                  "isCoreField": True, "availableValues": None}])
+                return httpx.Response(200, json=[{"fieldName": c, "fieldType": "N", "isCoreField": c not in said.OFFERED,
+                                                  "availableValues": None} for c in self._answer_columns(resource)])
             core = set(riverbend.CORE_COLUMNS)
             return httpx.Response(200, json=[{"fieldName": c, "fieldType": "N", "isCoreField": c in core,
                                               "availableValues": riverbend.AVAILABLE_VALUES.get(c)}
@@ -140,6 +150,8 @@ class FakeVan:
             return httpx.Response(200, json=self.data["inputTypes"])
         if path == "/canvassResponses/resultCodes":
             return httpx.Response(200, json=self.data["resultCodes"])
+        if path in ("/surveyQuestions", "/activistCodes"):
+            return self._names(request, self.data[path[1:]])
         if path == "/minivanExports":
             return self._minivan_exports(request)
         if path.startswith("/minivanExports/"):
@@ -149,6 +161,21 @@ class FakeVan:
                 return _err(404, "NOT_FOUND", "MiniVAN export not found.")
             return httpx.Response(200, json=self._shift(found[0]))
         return _err(404, "NOT_FOUND", "The resource was not found.")
+
+    def _answer_columns(self, resource: str) -> list[str]:
+        return [c for c in said.COLUMNS[resource] + said.OFFERED if c.lower() not in self.hidden]
+
+    def _names(self, request: httpx.Request, items: list[dict[str, Any]]) -> httpx.Response:
+        """Questions or codes, a page at a time, active ones only unless `statuses` asks for more."""
+        if self.no_names:
+            return _err(403, "FORBIDDEN", "You do not have permission to this resource.")
+        statuses = (request.url.params.get("statuses") or "Active").split(",")
+        items = [x for x in items if x["status"] in statuses]
+        top, skip = int(request.url.params.get("$top", 50)), int(request.url.params.get("$skip", 0))
+        if top > 200:
+            return _err(400, "INVALID_PARAMETER", "'$top' must be 200 or less.")
+        return httpx.Response(200, json={"items": items[skip: skip + top], "count": len(items),
+                                         "nextPageLink": "next" if skip + top < len(items) else None})
 
     def _person(self, raw: str, expand: str) -> httpx.Response:
         if self.no_districts:
@@ -184,7 +211,7 @@ class FakeVan:
         self.jobs[job_id] = {"exportJobId": job_id, "jobStatus": "Pending", "dateChangedFrom": body["dateChangedFrom"],
                              "dateChangedTo": end.strftime("%Y-%m-%dT%H:%M:%S.00Z"), "files": [], "message": None,
                              "code": None, "exportedRecordCount": None, "_reads": 0, "_resource": resource,
-                             "_window": (start, end), "_created": now,
+                             "_window": (start, end), "_created": now, "_inactive": body.get("includeInactive") is True,
                              "_requested": {str(f).lower() for f in body.get("requestedFields") or []}}
         return httpx.Response(201, json=self._public(self.jobs[job_id]))
 
@@ -209,8 +236,10 @@ class FakeVan:
     def _complete(self, job: dict[str, Any]) -> None:
         start, end = job["_window"]
         now = self.clock()
-        rows = []
-        for rec in self.data["records"]:
+        rows, resource = [], job["_resource"]
+        for rec in self.data["records"] if resource == "ContactHistory" else self.data["answers"][resource]:
+            if rec.get("_code") in said.ARCHIVED and not job["_inactive"]:
+                continue
             versions = [v for v in rec["versions"] if _parse_ts(v["changed_at"]) <= now]
             if not versions:
                 continue
@@ -219,6 +248,8 @@ class FakeVan:
         name = f"{FILE_HOST}/export-{job['exportJobId']}-1.csv"
         core = {c.lower() for c in riverbend.CORE_COLUMNS}
         columns = [c for c in self.columns if c.lower() in core or c.lower() in job["_requested"]]
+        if resource != "ContactHistory":
+            columns = [c for c in self._answer_columns(resource) if c not in said.OFFERED or c.lower() in job["_requested"]]
         self.files[name] = self._csv(rows, columns)
         job["jobStatus"], job["message"] = "Complete", "Finished processing export job"
         job["exportedRecordCount"] = len(rows)

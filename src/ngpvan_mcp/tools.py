@@ -36,7 +36,7 @@ from .privacy import display_name
 from .programs import Program
 from .names import Namer, plural, signed, strip_tag
 from .roster import LEFT_OUT, NOT_COUNTED, RULE_SET, RULE_TEXT, Attributed, DecisionError
-from .store import Store
+from .store import ANSWER_TABLES, CODES, SURVEY, Store
 from .strays import tidy
 
 
@@ -371,6 +371,25 @@ def _wide_note(program: Program, office: str) -> str:
 # -- status -------------------------------------------------------------
 
 
+def _loaded(tb: Toolbox, resource: str) -> dict[str, Any]:
+    """Whether survey answers or codes are in this database, through when, and why not if they aren't."""
+    pull, (table, _) = tb.store.answer_pull(resource), ANSWER_TABLES[resource]
+    if not pull["ok"]:
+        return {"loaded": False, "why": not_loaded_why(tb, resource)}
+    n = tb.store.one(f"SELECT count(*) AS n FROM {table}")
+    return {"loaded": True, "rows": n["n"] if n else 0, "changes_loaded_through_utc": pull["ok"]["window_to"]} | (
+        {"names": pull["ok"]["message"]} if pull["ok"]["message"] else {}) | (
+        {"last_pull_failed": pull["failed"]["message"]} if pull["failed"]
+        and (pull["failed"]["finished_at"] or "") > (pull["ok"]["finished_at"] or "") else {})
+
+
+def not_loaded_why(tb: Toolbox, resource: str) -> str:
+    pull = tb.store.answer_pull(resource)
+    return ("this database was made before they could be loaded" if not pull["made"] else
+            "the settings say not to load them" if not tb.config.pull.loads(resource) else
+            f"the last try failed: {pull['failed']['message']}" if pull["failed"] else "no pull has loaded them yet")
+
+
 async def data_status(tb: Toolbox) -> dict[str, Any]:
     committees = tb.store.lookup("committee")
     pulls = tb.store.rows("SELECT pull_id, window_from, window_to, status, rows, deletions, files_expire, finished_at "
@@ -399,6 +418,8 @@ async def data_status(tb: Toolbox) -> dict[str, Any]:
         "data": {"contact_history_rows": span["n"] if span else 0, "first_canvass_date": span["first"] if span else None,
                  "last_canvass_date": span["last"] if span else None} | _freshness(tb),
         "recent_pulls": pulls,
+        "survey_answers_and_codes": {name: _loaded(tb, resource) for name, resource in (
+            ("survey_answers", SURVEY), ("activist_codes", CODES))},
         "rule_set": RULE_SET,
         "rules": RULE_TEXT,
         "source": _src("data_status"),
