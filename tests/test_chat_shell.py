@@ -1,5 +1,5 @@
 """The Chat tab as an app shell, in WebKit: only the message list scrolls. Skipped without Playwright's WebKit; run it with
-`uv run --with playwright pytest tests/test_chat_shell.py`. An iPhone's keyboard can't open here, so its shrinking of
+`uv run pytest -n 0 tests/test_chat_shell.py`. An iPhone's keyboard can't open here, so its shrinking of
 the visual viewport is simulated."""
 
 from __future__ import annotations

@@ -33,8 +33,10 @@ build-backend = "uv_build"
 dev = [
     "anyio>=4.16.0",
     "httpx2>=2.16",
+    "playwright>=1.66",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-xdist>=3.8",
     "respx>=0.23.1",
     "rich>=13",
 ]
@@ -43,3 +45,4 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+addopts = "-rs -n 6 --dist worksteal"          # -n 0 for one process: a debugger, or one quick test

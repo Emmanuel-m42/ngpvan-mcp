@@ -267,7 +267,7 @@ only the messages between them scroll. When a phone's keyboard opens, the shell 
 the screen still showing. A sent question rises to just under the tabs and stays there as the answer
 lands; the suggested questions hide until then and come back right under the answer. Roster and
 Results are long lists, so they scroll as pages with the tabs pinned. Browser tests in WebKit cover
-this (`uv run --with playwright pytest tests/test_chat_shell.py`; skipped without Playwright); the
+this (`uv run pytest -n 0 tests/test_chat_shell.py`; skipped without WebKit); the
 keyboard there is simulated.
 
 **A dropped connection doesn't lose an answer.** Each question or tap carries an id the page makes up,
@@ -365,8 +365,12 @@ git clone <this repo> && cd ngpvan-mcp
 uv sync
 uv run ngpvan-mcp --demo                          # the real puller against the fake VAN, then the MCP server
 uv run ngpvan-mcp-review --demo --writes          # the review page, with Northstar's account record loaded
-uv run pytest                                     # no network; the browser tests need WebKit
+uv run pytest                                     # every test, on six workers; no network
 ```
+
+The page's own tests run in WebKit, once `uv run playwright install webkit` has fetched it; without it they're skipped,
+and the end of the run says so. While you work, `uv run pytest -n 0 tests/test_roster.py` runs one file, and
+`uv run pytest --lf` only what failed last time. Run them all before merging.
 
 For a real committee, copy `ngpvan-mcp.example.toml` to `ngpvan-mcp.toml` and describe each program
 under `[[programs]]` (committee, offices, which contact types are doors, the program prefix as `our_tags`, and each office's precincts), then:

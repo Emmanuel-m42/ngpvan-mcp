@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import fcntl
+import functools
+import gc
 import json
 import os
 import shutil
 import signal
+import socketserver
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -25,13 +29,53 @@ from ngpvan_mcp.tools import Toolbox
 
 
 RUN = pytest.StashKey[Path]()
+MEMORY = Path("/dev/shm")            # Linux's folder in memory
+ROOM = 2 * 1024**3
+
+
+def _run_folder(config) -> Path:
+    """In memory when there's room, since SQLite waits for the disk at every save. A worker (pytest-xdist) gets a folder
+    inside the run's own, through the TMPDIR it inherits. A TMPDIR you set yourself is kept to."""
+    where = None
+    if not hasattr(config, "workerinput") and "TMPDIR" not in os.environ and os.access(MEMORY, os.W_OK) \
+            and shutil.disk_usage(MEMORY).free > ROOM:
+        where = MEMORY
+    return Path(tempfile.mkdtemp(prefix="ngpvan-mcp-tests-", dir=where))
+
+
+def _share_templates(folder: Path) -> None:
+    """Each demo state is built once in a run, by the first worker that needs it, with the real puller as ever. The others
+    wait for it and copy it."""
+    folder.mkdir(exist_ok=True)
+    build_one = build._template
+
+    @functools.cache
+    def template(state: str) -> Path:
+        done = folder / f"{state}.sqlite"
+        with open(folder / f"{state}.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not done.exists():
+                part = folder / f"{state}.part"
+                shutil.copyfile(build_one(state), part)
+                part.rename(done)                         # whole or not there
+        return done
+
+    build._template = template
 
 
 def pytest_configure(config):
     """Everything a run puts on disk goes in one folder: pytest's own, the demo copies, and those of any server a test
     starts, which gets the same TMPDIR. It goes away when the run ends, however it ends."""
-    config.stash[RUN] = Path(tempfile.mkdtemp(prefix="ngpvan-mcp-tests-"))
-    os.environ["TMPDIR"] = tempfile.tempdir = str(config.stash[RUN])
+    folder = config.stash[RUN] = _run_folder(config)
+    os.environ["TMPDIR"] = tempfile.tempdir = str(folder)
+    _share_templates((folder.parent if hasattr(config, "workerinput") else folder) / "templates")
+    # A test's server looks every 0.01 s whether it should stop, not every 0.5 s, which each test with a page waited out.
+    socketserver.BaseServer.serve_forever.__defaults__ = (0.01,)
+    # A page can take more than httpx's 5 s on a busy machine. Only tests use the plain client: src has the async one.
+    httpx.Client.__init__.__kwdefaults__["timeout"] = httpx.Timeout(120)
+
+    # The demo is a few hundred thousand small objects: Python went over them all again and again, a tenth of the work.
+    gc.set_threshold(50_000, 20, 100)
 
     def stop(*_: object) -> None:
         raise KeyboardInterrupt        # pytest then ends the run in order

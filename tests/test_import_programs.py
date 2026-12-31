@@ -93,7 +93,7 @@ def test_the_decisions_page_lists_it_with_no_undo(s, programs, audit_path):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
         for n in (0, 1):
-            page = httpx.get(f"http://127.0.0.1:{httpd.server_address[1]}/p/{n}/decisions").text
+            page = httpx.get(f"http://127.0.0.1:{httpd.server_address[1]}/p/{n}/decisions", timeout=120).text
             card = page[page.index(f"id=d{both}"):].split('<div class="card dec"')[0]
             assert "can't be undone" in card.replace("&#x27;", "'") and "<form" not in card
     finally:

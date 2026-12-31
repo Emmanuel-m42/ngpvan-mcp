@@ -248,7 +248,7 @@ class Held:
         return {"content": f"Answer {self.asked}.", "tool_calls": []}
 
 
-def _until(check, seconds: float = 10.0):
+def _until(check, seconds: float = 60.0):
     end = time.monotonic() + seconds
     while not (got := check()):
         assert time.monotonic() < end, "timed out"
