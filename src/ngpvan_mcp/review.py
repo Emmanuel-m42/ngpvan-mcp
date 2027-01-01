@@ -545,7 +545,7 @@ class Review:
                   if not self.flow.saved_anything(p) else "")
         day, demo = date.fromisoformat(today(self.store)), bool(self.store.demo_today)
         intro = (f'<div class="msg bot"><p>It\'s {day.day} {day:%b} {day.year}{" in this demo" if demo else ""}. Ask me about {_e(p.name)}: doors, '
-                 "pace, who's on the roster. I answer through the same MCP tools any assistant would use"
+                 "pace, what people say, who's on the roster. I answer through the same MCP tools any assistant would use"
                  f"{', on made up data' if demo else ''}, and I never see phone numbers, emails or addresses.</p><p>I can suggest a roster change, but "
                  "nothing is saved until you tap Confirm.</p></div>")
         chips = "".join(f"<button type=button data-q=\"{_e(q)}\">{_e(q)}</button>" for q in self.chat.starters(p))

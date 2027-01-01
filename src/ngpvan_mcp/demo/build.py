@@ -126,7 +126,8 @@ async def build_demo_store(path: str | Path, fake: FakeVan | None = None, *, ros
     van = VanClient(app_name=DEMO_APP_NAME, api_key=ApiKey(DEMO_API_KEY), transport=fake.transport(),
                     bucket=TokenBucket(1000, 1000, sleep=_nosleep), sleep=_nosleep)
     download = httpx.AsyncClient(transport=fake.file_transport())
-    puller = Puller(van, store, PullSettings(poll_seconds=0, precincts=True, precincts_per_pull=None), download=download, sleep=_nosleep, clock=fake.clock)
+    puller = Puller(van, store, PullSettings(poll_seconds=0, precincts=True, precincts_per_pull=None), programs=demo_programs(),
+                    download=download, sleep=_nosleep, clock=fake.clock)
     for when in riverbend.PULL_TIMES:
         fake.now = when
         await puller.run()
@@ -166,7 +167,7 @@ def apply_rule(store: Store, programs: list[Program], name: str, rule: dict, dat
 
 
 def demo_programs() -> list[Program]:
-    return load_programs(riverbend.PROGRAMS)
+    return load_programs(riverbend.programs())
 
 
 def with_tracker(programs: list[Program], adds: dict[str, list[str]] | None) -> list[Program]:

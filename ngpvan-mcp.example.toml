@@ -17,6 +17,17 @@ poll_seconds = 10
 max_wait_minutes = 30
 precinct_field = "Precinct"    # the district field's name in your VAN
 precincts_per_pull = 2000      # people looked up a run, one request each, the newest first
+survey_responses = true        # also load survey answers; if VAN refuses, the knocks still load
+activist_codes = true          # also load activist codes, the same way
+
+# Optional: which column says who recorded each survey answer or code, and which is the knock it goes with. These are
+# the names it uses if you leave them out. `ngpvan-mcp-keycheck` says whether your key's export has them.
+# [export.survey_responses]
+# recorded_by = "CanvassedBy"
+# contact = "ContactsContactID"
+# [export.activist_codes]
+# recorded_by = "CanvassedBy"
+# contact = "ContactsContactID"
 
 [export.optional_columns]
 # Optional columns, if GET /changedEntityExportJobs/fields/ContactHistory offers them
@@ -69,6 +80,22 @@ South = ["201", "202"]
 # (`ngpvan-mcp-pull import accounts accounts.csv`) or added by a person in
 # `ngpvan-mcp-review`'s Roster tab count.
 our_tags = []                  # your account system's name prefixes, such as "NSF_", set aside in people's names
+
+# Optional: what your script's questions mean, by their names in VAN. A number in front of an answer ("1 - Strong
+# support") can be left off. Without this, answers are counted and nothing is ever called support.
+# [programs.survey]
+# support_question = "Mayor support"
+# second_ask = "Mayor support, second ask"      # the same question after a pitch, if it's its own question in VAN
+# support = ["Strong support", "Lean support"]
+# undecided = ["Undecided"]
+# [programs.survey.asked_of]                    # who a question is asked of, when it isn't everyone
+# "Yard sign" = "supporters"
+
+# Optional: what each activist code means, by its name in VAN, and a group for it. A code with no label shows by
+# VAN's name, and its meaning is never guessed.
+# [programs.codes]
+# RB26_RIDE = { label = "Ride to vote", group = "Follow up" }
+# RB26_RENT = { label = "Rent or mortgage", group = "What's been hard" }
 
 [privacy]
 # How canvassers' names reach the model:

@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .names import same_key
+
 
 _NOT_DOOR = re.compile(r"phone|call|text|sms|e-?mail|\bmail", re.IGNORECASE)
 
@@ -25,6 +27,25 @@ class Matching:
     """How account names become people's names. Nothing here counts anything."""
 
     our_tags: tuple[str, ...] = ()                # name prefixes the program's account system uses
+
+
+@dataclass(frozen=True)
+class Survey:
+    """What a program says about its script's questions, by VAN's names or IDs. Nothing is worked out from a name."""
+
+    support_question: str = ""                    # the one question support and undecided are about
+    second_ask: str = ""                          # the same question asked again after a pitch, when VAN has it as its own
+    support: tuple[str, ...] = ()                 # the answers that mean support, on those two questions
+    undecided: tuple[str, ...] = ()               # the answers that mean undecided, on those two questions
+    asked_of: dict[str, str] = field(default_factory=dict)   # who a question is asked of, in a word: "supporters"
+
+
+@dataclass(frozen=True)
+class CodeLabel:
+    """What a program calls one of VAN's activist codes, and the group it puts it in."""
+
+    label: str
+    group: str = ""
 
 
 # The office tabs' colours, in the order of the offices, and the All offices tab's. White words read on every one.
@@ -47,6 +68,8 @@ class Program:
     account_pages: dict[str, str] = field(default_factory=dict)   # where each office's organizers make accounts
     tracker_link: str = ""                        # the tracker spreadsheet's address: only ever a link, never read
     office_colors: dict[str, str] = field(default_factory=dict)   # each office's tab on the review page
+    survey: Survey = field(default_factory=Survey)
+    codes: dict[str, CodeLabel] = field(default_factory=dict)     # VAN's name or ID of a code to what the program calls it
 
     def color(self, office: str | None) -> str:
         """An office's colour: the one in the settings, else the next in the palette that no office was given."""
@@ -92,6 +115,8 @@ class Program:
                 account_pages=_pages(str(d["name"]), tuple(d.get("offices", [])), d.get("account_page")),
                 tracker_link=_tracker_link(str(d["name"]), d.get("tracker_link")),
                 office_colors=_colors(str(d["name"]), tuple(d.get("offices", [])), d.get("office_colors")),
+                survey=_survey(str(d["name"]), d.get("survey", {})),
+                codes=_codes(str(d["name"]), d.get("codes", {})),
             )
         except KeyError as exc:
             raise ProgramConfigError(f"every [[programs]] entry needs {exc.args[0]}") from None
@@ -128,6 +153,48 @@ def _colors(name: str, offices: tuple[str, ...], given: Any) -> dict[str, str]:
         if contrast_with_white(color) < 4.5:
             raise ProgramConfigError(f"the colour for {office}, {color}, is too light for the white words on it; pick a darker one")
     return colors
+
+
+def _survey(name: str, given: Any) -> Survey:
+    """`[programs.survey]`: what a program says about its script. Optional; without it nothing is called support."""
+    where = f"[programs.survey] of {name}"
+    if not isinstance(given, dict):
+        raise ProgramConfigError(f"{where} is a table of settings")
+    if unknown := set(given) - {"support_question", "second_ask", "support", "undecided", "asked_of"}:
+        raise ProgramConfigError(f"{where} has no setting called {', '.join(sorted(unknown))}")
+    for key in ("support_question", "second_ask"):
+        if not isinstance(given.get(key, ""), str):
+            raise ProgramConfigError(f"{key} in {where} is a question's name, in quotes")
+    for key in ("support", "undecided"):
+        if not isinstance(given.get(key, []), list) or not all(isinstance(x, str) for x in given.get(key, [])):
+            raise ProgramConfigError(f'{key} in {where} is a list of answers in quotes, like ["Strong support"]')
+    asked = given.get("asked_of", {})
+    if not isinstance(asked, dict) or not all(isinstance(x, str) for x in asked.values()):
+        raise ProgramConfigError(f'asked_of in {where} gives questions a word each, like "Yard sign" = "supporters"')
+    out = Survey(given.get("support_question", "").strip(), given.get("second_ask", "").strip(), tuple(given.get("support", [])),
+                 tuple(given.get("undecided", [])), dict(asked))
+    if (out.support or out.undecided or out.second_ask) and not out.support_question:
+        raise ProgramConfigError(f"{where} needs support_question, the question its other settings are about")
+    if both := {same_key(x) for x in out.support} & {same_key(x) for x in out.undecided}:
+        raise ProgramConfigError(f"{where} has {', '.join(sorted(both))} as both support and undecided")
+    return out
+
+
+def _codes(name: str, given: Any) -> dict[str, CodeLabel]:
+    """`[programs.codes]`: a plain label for each of VAN's codes, and a group if it has one. Optional."""
+    if not isinstance(given, dict):
+        raise ProgramConfigError(f"[programs.codes] of {name} is a table, a line for each code")
+    out = {}
+    for code, x in given.items():
+        x = {"label": x} if isinstance(x, str) else x
+        if not isinstance(x, dict) or not x.get("label") or set(x) - {"label", "group"} or not all(
+                isinstance(v, str) for v in x.values()):
+            raise ProgramConfigError(f'{code} in [programs.codes] of {name} is written like {{ label = "Ride to vote", '
+                                     'group = "Follow up" }')
+        out[str(code)] = CodeLabel(x["label"].strip(), x.get("group", "").strip())
+    if len({c.label.lower() for c in out.values()}) != len(out):
+        raise ProgramConfigError(f"two codes in [programs.codes] of {name} have the same label")
+    return out
 
 
 def _tracker_link(name: str, url: Any) -> str:

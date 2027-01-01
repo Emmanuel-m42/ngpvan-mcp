@@ -55,9 +55,9 @@ def placement(p: Program, precinct: str | None, office: str | None, looked_up: b
     return OUT if where is None else IN if where == office else OTHER
 
 
-def waiting_words(k: int) -> str:
+def waiting_words(k: int, what: str = "door") -> str:
     """About doors that count for the account's office only until their precinct is read."""
-    return (f"{plural(k, 'door')} {'counts' if k == 1 else 'count'} for the account's office for now: the voter's precinct hasn't "
+    return (f"{plural(k, what)} {'counts' if k == 1 else 'count'} for the account's office for now: the voter's precinct hasn't "
             "been looked up yet, so a later pull may change that.")
 
 

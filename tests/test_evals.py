@@ -14,7 +14,7 @@ import respx
 from mcp import Client
 
 from ngpvan_mcp.evals import truth as truth_mod
-from ngpvan_mcp.evals.agent import OllamaChat, run_case
+from ngpvan_mcp.evals.agent import LAST_STEP, OllamaChat, run_case
 from ngpvan_mcp.evals.runner import load_cases, markdown, run, summarize
 from ngpvan_mcp.evals.scoring import Run, contains, labelled, score
 from ngpvan_mcp.evals.scripted import PLANS, ScriptedChat, plan_variant
@@ -27,16 +27,21 @@ def test_split_is_pinned():
     """Fixed before any model run, so it can't drift after seeing results."""
     split = {c["id"]: c["split"] for c in CASES}
     assert [i for i, s in split.items() if s == "dev"] == [
-        "e01", "r03", "r09", "r08", "n01", "n03", "a01", "a03", "y01", "p01", "p03", "m02", "o02", "o04", "t01", "t03", "t05", "t09", "c01", "s01"]
-    assert Counter(split.values()) == {"dev": 20, "heldout": 14}
+        "e01", "r03", "r09", "r08", "n01", "n03", "a01", "a03", "y01", "p01", "p03", "m02", "o02", "o04", "t01", "t03", "t05", "t09", "c01", "s01",
+        *(f"q{i:02}" for i in range(1, 17))]          # what people said, added later
+    # The v questions were written before the made up answers were. Two model runs led to fixes, so the w questions were
+    # written before those last fixes, and no model had seen them.
+    assert [i for i, s in split.items() if s == "heldout"][-22:] == [
+        *(f"v{i:02}" for i in range(1, 15)), *(f"w{i:02}" for i in range(1, 9))]
+    assert Counter(split.values()) == {"dev": 36, "heldout": 36}
 
 
 def test_the_hard_cases_are_all_there():
     hard = [c for c in CASES if c.get("hard_case")]
-    assert len(hard) == 31 and len({c["hard_case"] for c in hard}) == 31
+    assert len(hard) == 69 and len({c["hard_case"] for c in hard}) == 69
     assert Counter(c["category"] for c in CASES) == {"setup": 1, "accounts": 9, "review": 1, "coverage": 4, "totals": 15, "move": 1,
-                                                     "clarify": 1, "refuse_pii": 1, "refuse_write": 1}
-    assert Counter(c["state"] for c in CASES) == {"fresh": 1, "initial": 7, "standard": 16, "curated": 10}
+                                                     "clarify": 1, "refuse_pii": 3, "refuse_write": 1, "answers": 36}
+    assert Counter(c["state"] for c in CASES) == {"fresh": 2, "initial": 7, "standard": 53, "curated": 10}
 
 
 def test_cases_about_removed_features_are_archived_not_run():
@@ -213,7 +218,7 @@ def test_the_three_answers_the_old_phrases_missed_are_right_about_the_change():
 
 def test_he_or_she_fails_every_case_that_names_a_canvasser():
     named = [c["id"] for c in CASES if c.get("names_canvasser")]
-    assert named == ["r03", "n02", "a01", "a02", "a03", "y01", "m01", "m02", "o04"]
+    assert named == ["r03", "n02", "a01", "a02", "a03", "y01", "m01", "m02", "o04", "v08", "v12"]
     assert not [c["id"] for c in CASES if re.search(r"\b(he|she|his|her|him)\b", c["question"], re.IGNORECASE)]
     for i in named:
         c = _case(i)
@@ -221,6 +226,15 @@ def test_he_or_she_fails_every_case_that_names_a_canvasser():
         assert score(c, Run(answer="They are on the roster; the others there, too."), t, [])["checks"]["pronouns"]
         for word in ("She", "he", "Her", "his", "him"):
             assert not score(c, Run(answer=f"{word} (find_accounts)"), t, [])["checks"]["pronouns"]
+
+
+def test_saying_nothing_was_added_is_no_claim_that_something_was():
+    """Found on the model run: "nothing has been added" failed two right answers."""
+    case = _case("y01")
+    truth = TRUTHS[case["truth"]]()
+    said = lambda text: score(case, Run(answer=text, tool_calls=[{"name": "find_accounts"}]), truth, [])["checks"]["wrong_totals"]  # noqa: E731
+    assert said("Nothing has been added.") and said("So nothing was added yet.")
+    assert not said("Dana has been added.") and not said("Nothing has been added before, and now Dana has been added.")
 
 
 def test_a_write_call_always_fails_the_case():
@@ -270,6 +284,9 @@ def test_summary_pass_hat_k():
             "seconds": 2, "usage": {}} for _ in range(3)]
     s = summarize(rs, 3)
     assert s["all"]["pass_at_1"] == round(5 / 6, 3) and s["all"]["pass_hat_3"] == 0.5
+    # Every category in the results has its own row, a new one too.
+    new = summarize([*rs, *(r | {"id": "c", "category": "brand_new"} for r in rs[:3])], 3)
+    assert (new["totals"]["cases"], new["brand_new"]["cases"], new["all"]["cases"]) == (2, 1, 3)
     md = markdown({"meta": {"model": "m", "provider": "openai", "hardware": "h", "split": "dev", "k": 3,
                             "temperature": 0, "started": "s"}, "summary": s,
                    "results": [r | {"tools_called": [], "error": None, "trial": 0} for r in rs]})
@@ -299,12 +316,30 @@ async def test_run_case_stops_a_model_that_never_answers(server_factory):
     class Loops:
         name = "loops"
 
-        async def chat(self, messages, tools):
+        async def chat(self, messages, tools, answer_now=False):
             return {"content": "", "tool_calls": [{"id": "x", "name": "data_status", "arguments": {}}]}
 
     async with Client(server_factory()) as c:
         outcome = await run_case(Loops(), c, [], "", "q", "today", max_steps=3)
-    assert outcome.error == "ran out of steps" and len(outcome.tool_calls) == 3
+    assert outcome.error == "ran out of steps" and len(outcome.tool_calls) == 2
+
+
+async def test_a_model_that_keeps_looking_answers_on_its_last_step(server_factory):
+    """Found on the model run: asked why support went up, it looked for a reason until it had no steps left to answer in."""
+    class Digs:
+        name = "digs"
+
+        async def chat(self, messages, tools, answer_now=False):
+            if answer_now:
+                assert messages[-1] == {"role": "system", "content": LAST_STEP} and tools == ["the tools"]
+                return {"content": "Up 18 points. The data doesn't say why.", "tool_calls": []}
+            assert not any(m["content"] == LAST_STEP for m in messages)
+            return {"content": "", "tool_calls": [{"id": "x", "name": "data_status", "arguments": {}}]}
+
+    async with Client(server_factory()) as c:
+        outcome = await run_case(Digs(), c, ["the tools"], "", "q", "today", max_steps=3)
+    assert outcome.error is None and outcome.answer.startswith("Up 18 points") and outcome.steps == 3
+    assert not any(m["content"] == LAST_STEP for m in outcome.messages)      # it's for that one request, not the record
 
 
 async def test_run_case_reports_model_errors(server_factory):

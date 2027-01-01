@@ -79,6 +79,16 @@ async def test_request_shape_and_reasoning_round_trip(key_env, server_factory):
 
 
 @respx.mock
+async def test_the_last_step_can_only_answer(key_env):
+    route = respx.post(f"{BASE}/chat/completions").mock(return_value=reply(content="ok"))
+    model, tools = OpenAIChat("m", BASE, "TEST_LLM_KEY"), [{"name": "program_results", "description": "", "parameters": {}}]
+    await model.chat([{"role": "user", "content": "hi"}], tools)
+    await model.chat([{"role": "user", "content": "hi"}], tools, answer_now=True)
+    before, last = (json.loads(c.request.content) for c in route.calls)
+    assert "tool_choice" not in before and last["tool_choice"] == "none" and last["tools"] == before["tools"]
+
+
+@respx.mock
 async def test_retries_rate_limits_then_raises_cleanly(key_env):
     route = respx.post(f"{BASE}/chat/completions").mock(side_effect=[
         httpx.Response(429, json={"error": "slow down"}), reply(content="ok")])

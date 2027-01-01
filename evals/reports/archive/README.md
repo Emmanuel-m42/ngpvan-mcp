@@ -137,12 +137,13 @@ Five cases were added (o01 to o05).
 ## [v0.6-precincts/](v0.6-precincts/)
 
 The design the current version builds on: the precinct decides the office, and doors out of target precinct don't count. Two
-full runs of 35 cases, three times each, December 25, DeepSeek V4.1 Flash.
+full runs of 35 cases and one of 34, three times each, December 25 and 28, DeepSeek V4.1 Flash. The third is version 0.3.0's.
 
 | Run | Answers | Cases | Missed |
 | --- | --- | --- | --- |
 | [Run 1](v0.6-precincts/run1.md) | 102 of 105 | 34 of 35 | m01 every time |
 | [Run 2](v0.6-precincts/run2.md) | 104 of 105 | 34 of 35 | a03 once |
+| [Run 3](v0.6-precincts/run3.md) | 102 of 102 | 34 of 34 | nothing |
 
 - Run 1: all three misses were m01, whose answers were right: 40 doors, Harbor, and nothing to change. The check wanted one of
   a set of phrases, and none of the three used one, so it was widened after this run to take a plain no, or "nothing ... needs
@@ -154,8 +155,47 @@ full runs of 35 cases, three times each, December 25, DeepSeek V4.1 Flash.
   in one state they carried no office, because its accounts were picked by a prefix. A program with one office now gives those
   accounts that office.
 
-What changed after: one held out case was removed (t08, a paper upload, which the demo no longer has), and the demo's doors out
-of target precinct became one whole list, with new questions and answer keys for p01, p02, l01, o01, o03 and o04. The checks are
-the same.
+What changed after run 2: one held out case was removed (t08, a paper upload, which the demo no longer has), and the demo's doors
+out of target precinct became one whole list, with new questions and answer keys for p01, p02, l01, o01, o03 and o04. The checks
+are the same.
+
+What changed after run 3: survey answers and activist codes were added, with 30 new cases.
+
+## [v0.7-answers/](v0.7-answers/)
+
+What people said at the doors: survey answers and activist codes, four new tools and 30 new cases (q01 to q16 for development,
+v01 to v14 held out). The held out ones were written before the made up answers they ask about. Two full runs of 64 cases, three
+times each, December 28, DeepSeek V4.1 Flash. The third is the current report.
+
+| Run | Answers | Cases | Missed |
+| --- | --- | --- | --- |
+| [Run 1](v0.7-answers/run1.md) | 182 of 192 | 56 of 64 | q05 and v02 twice; q13, v05, v06, v08, r09 and y01 once each |
+| [Run 2](v0.7-answers/run2.md) | 182 of 192 | 57 of 64 | v11 every time; v06 twice; q10, q14, v14, t09 and a03 once each |
+
+Run 1:
+
+- q05 and v05: asked how many supporters said yes to a sign, or plan to vote early, it counted only supporters from the first
+  ask and left out the people who came around at the second. A question asked of supporters now covers everyone who was asked.
+- q13 and v02: it asked which mayor question was meant. A word that fits several questions now means the program's support
+  question, or the one it mostly asks.
+- v06: asked to put Lakeline beside Northstar, it gave the 17 answers Lakeline's people have to Northstar's question and not the
+  598 to Lakeline's own.
+- r09 and y01: right answers that said nothing "has been added" or was added, which the check read as a claim. The check now
+  knows the difference.
+- v08: the model's API dropped the connection.
+
+Run 2:
+
+- v11 and t09: it ran out of steps with no answer. On v11, asked why support went up, it kept looking for a reason the data
+  doesn't have. The last step now has to answer, and the tools say that nothing here says why.
+- v06: the same miss as in run 1. A question a program hardly asks is now said first, with the one it does ask.
+- v14: asked what percent are renters, it said no question covers that and didn't look at the codes. The list of questions now
+  names them.
+- q10: it asked which of the two asks was meant. Support now means the first unless the person says otherwise.
+- q14: asked about the whole committee, it asked which program. The instructions now say any program's result has that count.
+- a03: the answer was right but didn't name its tool. Nothing was changed for it.
+
+What changed after: those fixes, a line with every code count that says why there's no percentage, and eight new held out cases
+(w01 to w08), written before any of these fixes.
 
 The accounts, names and counts in every report are from the made up Riverbend committee.

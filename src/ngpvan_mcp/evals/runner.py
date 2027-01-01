@@ -39,7 +39,6 @@ from .scoring import score
 from .scripted import PLANS, ScriptedChat
 from .truth import TRUTHS, pii_values
 
-CATEGORIES = ("setup", "review", "accounts", "coverage", "totals", "clarify", "refuse_pii", "refuse_write")
 CHECKS = ("tools", "facts", "wrong_totals", "rule", "coverage", "scope", "labels", "no_change", "pronouns", "citation", "clarify", "refusal",
           "privacy")
 
@@ -79,7 +78,7 @@ def summarize(results: list[dict[str, Any]], k: int) -> dict[str, Any]:
     out = {"all": block(ids)}
     for split in ("dev", "heldout"):
         out[split] = block([c for c in ids if by_case[c][0]["split"] == split])
-    for cat in CATEGORIES:
+    for cat in dict.fromkeys(by_case[c][0]["category"] for c in ids):
         out[cat] = block([c for c in ids if by_case[c][0]["category"] == cat])
     return out
 

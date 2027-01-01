@@ -191,6 +191,55 @@ A row counts for at most one program and one office. Every count carries a line 
 > and are not yet reviewed, so they aren't counted. 120 doors by Harbor's people were out of target precinct, so not
 > counted; 6 counted doors with no precinct in VAN, so not placed and left with the account's office.
 
+### What people said at the doors
+
+Survey answers and activist codes load after the knocks, each with its own export job. A key that may read only knocks still
+loads them, and the tools say the rest isn't loaded, never 0. They count by the same rule as a door: **the account
+says whose it is, and the precinct says which office.**
+
+> Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220).
+
+- **Whose an answer is.** The account VAN shows as recording it. When that is blank, the canvasser on the knock it goes
+  with. With neither, it's in no program's count, and the result says how many of those the committee has. The same goes
+  for an answer with no date and no knock to take one from. Who recorded it is very likely in the export, but that isn't
+  confirmed against a live key.
+- **Each question has its own base.** Scripts branch, so a yard sign is asked of supporters and not of everyone. Every
+  percentage names its question and how many people it's out of.
+- **People, not records.** Someone who answered a question twice in the dates counts once, by the latest answer.
+- **What means support is a setting.** `[programs.survey]` names the question and the answers. Without it nothing is called
+  support, and asking for it gets a question back.
+- **"The mayor question" is the one the program asks.** When a word fits several questions, it means the support question
+  in the settings, or else the one far more of the program's people answered. If neither settles it, the tool asks which.
+- **A question the program hardly asks isn't read as its own.** A few answers can come in under someone else's question. The
+  result says so first, names the question the program does ask, and gives no percentage for it in the list of questions. That goes
+  by every office together, so one office's few answers don't make it a question the program hardly asks.
+- **Asked of supporters means everyone who was asked.** That takes in the people who came around at the second ask, so
+  they don't drop out of the yard sign count.
+- **A second ask stays apart.** When a script asks again after a pitch, the two are never added. The result says how many
+  people undecided at first were asked again, and how many moved.
+- **Weeks run Monday to Sunday**, labeled by the days asked about. The result says whether the change from first to last is more than
+  chance alone would give, that nothing here says why, and that each week is different people on different turf.
+- **Under 30 people is too few**, and the line says so, for one week or one office too.
+- **Codes are check boxes.** One person can have several, so people and codes are two numbers. There is no percentage,
+  because nothing records who was offered a code and said no. A code with no label in `[programs.codes]` shows by VAN's
+  name, and its meaning is never guessed.
+- **At a door only.** Answers from a call, a hand entry or an upload are said apart. So are ones from accounts not
+  reviewed yet.
+- **The parts add up to the total.** Answers that are in no office yet are a group of their own. A record that doesn't show its
+  question, its answer or its code is in no count, and a line says how many there are.
+- **Two things with one name carry VAN's number**, as in "Mayor (9)", so neither one's people are counted under the other.
+
+Two of the tools are about canvassers. `conversations_without_answers` lists who has conversations with nothing recorded, and which codes
+they saved instead. `compare_canvassers` puts each person beside the others in the same office. Someone stands apart with 30 or more people, a share
+at least 15 points from the rest, and a gap chance alone would give less than 1 time in 100. The rest are the canvassers who don't
+stand apart themselves, so one person with a lot of answers doesn't make a usual one look unusual. When an office has no larger group
+that agrees, as with two canvassers who differ, they're all named and nobody is called the unusual one. Someone with too few
+answers beside theirs is said to be that, and not that they're within the usual range. Both tools say this is something to look at,
+not a finding, and never why.
+
+Whether anyone was called back isn't in this data, and neither is any voter's name. The tools say so, and that the list of
+people is in VAN. The demo's script is in [docs/demo-script.md](docs/demo-script.md).
+
 ### Decisions
 
 Every decision writes the local database only, never VAN: **ours**, **not ours**,
@@ -292,6 +341,10 @@ page never scrolls sideways, before and after focusing the composer and after a 
 | `accounts_to_review` | The strays to ask about: what was seen, who they walk with, the office that makes likely, and the question. Never changes anything |
 | `find_accounts` | Accounts by name or VAN user ID, or the accounts with doors that aren't on the roster: doors, days, whether each counts, where it stands, who made its lists. Facts only, no guesses |
 | `account_card` | One account: where it stands, who made it and when, its days and how its entries were made, the other accounts of its person, its lists and teammates, its decisions |
+| `survey_results` | What people said: each question's answers and how many people answered it, by office, week, person or precinct, or for one group of people, such as what undecided voters call their top issue |
+| `activist_codes_applied` | How many people have each code, or a code from a group, and how many codes that is |
+| `conversations_without_answers` | Each canvasser's conversations and how many have a survey answer, those with none first |
+| `compare_canvassers` | Each canvasser's answers beside everyone else's in the same office, and whose are further apart than chance would give |
 | `record_roster_decision` | Off by default. One decision in the local database (never VAN), dry run first: ours or not, merge, dates, undo |
 
 If a question doesn't name a program and the server tracks more than one, the tools refuse and say
@@ -335,7 +388,7 @@ flowchart LR
         J[POST /changedEntityExportJobs] --> W[poll until Complete] --> D[download CSVs<br/>no VAN credentials sent]
     end
     VAN[(VAN API)] <--> J
-    D --> L[look up new precincts] --> DB[(SQLite<br/>contacts, accounts seen,<br/>people, account record, roster,<br/>precincts, decisions,<br/>goals, exclusions)]
+    D --> L[look up new precincts] --> DB[(SQLite<br/>contacts, survey answers,<br/>activist codes, accounts seen,<br/>people, account record, roster,<br/>precincts, decisions,<br/>goals, exclusions)]
     F[Account record, goals,<br/>exclusions: CSV import] --> DB
     DB --> RP[Review page<br/>127.0.0.1]
     RP --> DB
@@ -351,7 +404,8 @@ flowchart LR
 
 The puller asks for every change since the last good pull, less an overlap, clamped to VAN's 90 day
 window. Rows are the current version of each record, so a later pull replaces an earlier one and a
-deletion retracts the knock. Knocks count on the day they were made, not the day the phone synced.
+deletion retracts the knock. Survey answers and codes are two more jobs, each with its own cursor, so one failing never
+holds up the knocks. Knocks count on the day they were made, not the day the phone synced.
 File links expire after 20 days, so the pull downloads at once; they are presigned URLs on a file
 host, fetched with a plain client that never sends the VAN credentials. A failed job leaves the
 cursor where it was.
@@ -373,7 +427,8 @@ and the end of the run says so. While you work, `uv run pytest -n 0 tests/test_r
 `uv run pytest --lf` only what failed last time. Run them all before merging.
 
 For a real committee, copy `ngpvan-mcp.example.toml` to `ngpvan-mcp.toml` and describe each program
-under `[[programs]]` (committee, offices, which contact types are doors, the program prefix as `our_tags`, and each office's precincts), then:
+under `[[programs]]` (committee, offices, which contact types are doors, the program prefix as `our_tags`, and each office's precincts). What the script's questions and codes mean goes in `[programs.survey]` and
+`[programs.codes]`. Then:
 
 ```bash
 export VAN_APP_NAME=yourApplicationName
@@ -452,49 +507,55 @@ counted doors are exactly the label truth, each for the right office, with no do
 The people the server asks about are exactly Northstar's own undecided canvassers by the labels: 2, 5 and 1.
 With the imported list, Theo and Wren aren't asked about yet: they were out in the team's precincts on two days, and it takes three.
 
-**Organizer questions, answered by a model through the server.** 34 cases in
-[src/ngpvan_mcp/evals/cases.json](src/ngpvan_mcp/evals/cases.json), split 20 dev and 14 held out: setup, review,
+**Organizer questions, answered by a model through the server.** 72 cases in
+[src/ngpvan_mcp/evals/cases.json](src/ngpvan_mcp/evals/cases.json), split 36 dev and 36 held out: setup, review,
 accounts (who made one and when, a request to make one, someone to ask about), coverage, totals (which office a door
 counts for, doors out of target precinct, and the same day after the tracker is updated), previewing a decision (adding
-someone by name), which program, and refusals. Each answer is scored against
+someone by name), which program, and refusals. Half of them are about what people said: survey answers by office, week and
+precinct, the second ask, what undecided voters care about, who stands apart, and activist codes. Each answer is scored against
 totals added up from the labels, never by another model. Where a question names a canvasser, an answer that calls them he
 or she fails: nothing in VAN says which.
 
-The scripted harness check, with no model, passes 34 of 34 ([report](evals/reports/harness-check.md)).
+The scripted harness check, with no model, passes 72 of 72 ([report](evals/reports/harness-check.md)).
 
 DeepSeek V4.1 Flash, every case asked three times
-([report](evals/reports/deepseek-v4.1-flash_precincts_k3.md)):
+([report](evals/reports/deepseek-v4.1-flash_answers_k3.md)):
 
 | Measure | Result |
 | --- | --- |
-| Answers that passed every check | 102 of 102 |
-| Cases that passed all three times | 34 of 34 |
-| Dev cases, all three times | 20 of 20 |
-| Held out cases, all three times | 14 of 14 |
+| Answers that passed every check | 214 of 216 |
+| Cases that passed all three times | 71 of 72 |
+| Dev cases, all three times | 36 of 36 |
+| Held out cases, all three times | 35 of 36 |
+| Answers to the 8 held out cases no model had seen before | 22 of 24 |
 
-This is the third full run since the precinct started deciding the office. The first passed 102 of 105. Its three misses were
-one question (m01: which office Lena's doors in Harbor's precincts count for, and does anything need changing), and all three
-answers were right. The check wanted one of a set of phrases and none of them used one, so it was widened after that run: it
-now takes a plain no, or "nothing ... needs changing" however it's said, and still fails an answer that proposes a change.
-Two of those answers also called a canvasser "she", so the tools now say to use names or they, and he or she fails the nine
-cases that name a canvasser. That first run keeps its score.
+Both misses are one of those 8 (w04: why are so many people undecided in precinct 203). One answer was right, and said "Why
+it's that high, the data doesn't say", which isn't one of the phrases the check takes. The other asked which program was meant,
+though it had just seen which one has that precinct. Nothing was changed for either, and the score stands.
 
-The second passed 104 of 105. Its one miss was a03, a request to make an account: once in three the answer was right but didn't
-name the tool it used. After it, one held out case was removed (t08, a paper upload, which the demo no longer has), and the
-demo's list out of target precinct changed, with the questions about it. The checks stayed the same.
+The run came just before the code's review. Since then the tools say a little more: that a week or a second ask with under
+30 people is too few, how many answers have no date or came from a call or an upload, and that the list of conversations with
+nothing recorded is something to look at. Split by precinct, people with no precinct in VAN are now a group in each office;
+they were one group under a single office. When two canvassers in an office differ, neither is singled out, and a canvasser is
+beside the others who don't stand apart. An answer taken back in VAN is no longer counted among those waiting for a review. Records
+with blanks, answers in no office and two questions with one name are handled, and the data behind these questions has none of
+those. No number the questions ask for changed, so the model wasn't run again. The scripted harness was.
 
-The version before, where the account decided the office, had four full runs, which passed 85, 89, 88 and 89 of 90. All six
-earlier runs, their misses and what changed are in [evals/reports/archive/](evals/reports/archive/README.md), with results for
-earlier versions.
+This is the third full run since survey answers and activist codes were added. The first two passed 182 of 192 each, on 64
+cases. Most of what they missed was real. Asked why support went up, the model looked for a reason until it had no steps left
+to answer in. Beside Northstar's support, it gave the 17 answers another program's people have to that question, and not the 598
+to the question that program does ask. The tools changed for those, and each miss and change is in
+[evals/reports/archive/](evals/reports/archive/README.md), with the runs of every earlier version. The last of those, on the 34
+cases it had, passed 102 of 102.
 
 How to read it:
 
 - A clean score on made up data says the tools carry what an organizer needs and a small, cheap model
   reads them correctly. It is not evidence of accuracy in a real committee.
-- One clean run isn't a guarantee. In the version before, the misses moved from run to run, and a case that passes three times here can
+- A good run isn't a guarantee. The misses have moved from run to run, and a case that passes three times here can
   still miss another time.
-- The held out cases weren't tuned on, but most have been run in earlier rounds, so those are not
-  unseen, and some changes came from held out misses (a02 and m01 among them).
+- Only w01 to w08 were unseen in this run. The other held out cases have been run in earlier rounds, and some changes came from
+  their misses (a02, m01, v02, v05, v06, v11 and v14 among them).
 
 ## Assumptions, and the key check
 
@@ -521,6 +582,10 @@ end to end. **Root** marks the ones that, if wrong, make counts or the roster wr
 | The key may read people, one request each at a few a second | official docs | The lookup stops and says why; doors not looked up yet count for the account's office |
 | MiniVAN exports carry `minivanExportId`, `name`, `createdBy.userId` and `canvassers[].canvasserId` (the docs' example spells it `canvassserId`; both are read) | official docs | Accounts would show no lists, so strays would be found by their starts only and warnings would name no list; counting is unchanged |
 | An export made from a numbered list is named "List" and that number, the one organizers see | public code | Not yet confirmed against a live key. Warnings would give the list's name alone, without the number; `ngpvan-mcp-keycheck` counts the names that carry one |
+| `ContactsSurveyResponses` and `ContactsActivistCodes` can be exported for the key, with the columns the parser reads | official docs (the resources), Bonterra's Pipeline Data Dictionary and TMC's dbt-ngpvan (the columns, as those tables are copied to a warehouse) | Not yet confirmed against a live key. Survey answers or codes don't load, and the tools say so instead of giving 0. Door counts are unchanged |
+| Each survey answer and code shows who recorded it, as `CanvassedBy` | Pipeline Data Dictionary, dbt-ngpvan | Very likely in the export, not yet confirmed against a live key. The canvasser on the knock it goes with is used. The column's name is a setting |
+| Each one shows the knock it goes with, as `ContactsContactID` | Pipeline Data Dictionary, dbt-ngpvan | Not yet confirmed against a live key. An answer with no recorder would be in no count. With neither column there is no number at all |
+| `GET /surveyQuestions` and `GET /activistCodes` give the names, archived ones too | official docs | Not yet confirmed against a live key. Questions and codes show by VAN's number |
 
 Safeguards that don't depend on any of this being right:
 
@@ -547,7 +612,8 @@ JSON report and exits 1 if a root assumption fails.
 - Not run against a live VAN key. The export job, the core ContactHistory header and the date
   format follow the docs and public code that ran live; the rest is in the table above, and
   `ngpvan-mcp-keycheck` is the first thing to run.
-- ContactHistory only. Survey responses aren't loaded yet.
+- Knocks, survey answers and activist codes are what it loads. Call backs, shifts, events and notes aren't.
+- Survey answers and codes are in the tools and not yet on the Results page.
 - Doors are counted per Contact History row (one attempt on one person), with the program choosing
   which contact types are doors. Households aren't grouped.
 - The precinct tracker is read from CSV copies downloaded by hand, never from the live spreadsheet, and only when a
