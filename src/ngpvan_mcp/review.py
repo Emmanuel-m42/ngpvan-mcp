@@ -37,7 +37,9 @@ import html
 import json
 import re
 import secrets
+import sqlite3
 import sys
+import threading
 import time
 from base64 import b64encode
 from collections.abc import Iterable
@@ -54,13 +56,14 @@ from . import rules as rl
 from .audit import AuditLog
 from .chat import Chat, today, unlogged
 from .chat import Item as ChatItem
+from .charts import CSS as CHART_CSS
 from .config import Config
 from .facts import Facts
 from .flow import Flow, at
 from .names import plural, whole
 from .privacy import display_name
 from .programs import Program
-from .store import ROLES, Store
+from .store import ROLES, Kept, Store
 
 CSS = """
 body{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;margin:0;
@@ -70,31 +73,35 @@ input,textarea,select{font-size:16px}
 /* One column for every tab, centered when the window is wider: --in is the space each side of it. The header, the
 composer and the message list reach both edges, so they pad by it; a page's main is the column itself. */
 html{--col:800px;--in:calc((100% - var(--col))/2)}
-header{--side:18px;--l:max(var(--side),var(--in));--r:max(var(--side),var(--in));background:#fff;border-bottom:1px solid #e2e5ea;position:sticky;top:0;z-index:5}
+header{--side:18px;--l:max(var(--side),var(--in));--r:max(var(--side),var(--in));--line:#0d8b8b;--in-tab:#f4f6f8;background:#fff;
+border-bottom:2px solid var(--line);position:sticky;top:0;z-index:5}
 header .top{display:flex;align-items:center;gap:14px;height:44px;padding:0 var(--r) 0 var(--l)}header .top a{color:#0f766e}
-header .top>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .end{margin-left:auto;display:flex;gap:8px;white-space:nowrap}
-nav.tabs{flex:none;display:flex;gap:2px}nav.tabs a{display:flex;align-items:center;height:44px;padding:0 9px;text-decoration:none;font-size:14px}
-nav.tabs a:hover{background:#edf6f6}nav.tabs a.on{color:#064f50;font-weight:700;box-shadow:inset 0 -3px 0 #0d8b8b}
-/* The office tabs: a dark teal row across the window, each tab with a stripe in its office's colour. The picked one is
-filled with it and hangs --lip below the row, over the page, as one shape. The tabs share the page's column, take more
-when their names need it, and scroll sideways past the window's width. */
-header:has(.otabs){border-bottom:0;background:linear-gradient(#fff,#fff) 0 0/100% 44px no-repeat;pointer-events:none}header .top{pointer-events:auto}
-.otabs{--h:44px;--lip:12px;position:relative;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;
-margin-bottom:calc(-1*var(--lip));background:linear-gradient(#053e40,#053e40) 0 0/100% var(--h) no-repeat;pointer-events:none}
-.otabs::-webkit-scrollbar{display:none}
-.orow{display:flex;align-items:flex-start;width:max-content;min-width:min(100%,var(--col));height:calc(var(--h) + var(--lip));margin:0 auto}
-.otab{flex:1 1 0;min-width:max-content;height:var(--h);padding:6px 14px 0;display:flex;align-items:center;justify-content:center;gap:6px;
-border-right:1px solid rgba(255,255,255,.24);background:linear-gradient(var(--c),var(--c)) 0 0/100% 6px no-repeat border-box;
-color:#fff;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap;pointer-events:auto;-webkit-tap-highlight-color:transparent}
-.otab:first-child{border-left:1px solid rgba(255,255,255,.24)}.otab:hover{background-color:#0a5254}
-.otab.on{height:calc(var(--h) + var(--lip));padding-bottom:var(--lip);border-color:transparent;border-radius:0 0 10px 10px;
-background-color:transparent;background-size:100% 100%}.otab:has(+.on){border-right-color:transparent}
-.otab:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+header .top>b,header .end{padding-top:5px}header .top>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .end{margin-left:auto;display:flex;gap:8px;white-space:nowrap}
+/* Two levels in one outline: the picked page's tab opens into what it holds, the page itself on Chat, and on Roster and
+Results the row of offices, in the picked office's colour. The little curves at the tab's feet are its ::before and ::after. */
+nav.tabs{flex:none;display:flex;align-self:flex-end;gap:2px}nav.tabs a{position:relative;display:flex;align-items:center;height:38px;padding:0 11px;
+border:2px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;text-decoration:none;font-size:14px;-webkit-tap-highlight-color:transparent}
+nav.tabs a:hover{background:#edf6f6}nav.tabs a.on{z-index:1;height:40px;margin-bottom:-2px;border-color:var(--line);background:var(--in-tab);
+color:var(--line);font-weight:700}
+nav.tabs a.on::before,nav.tabs a.on::after{content:"";position:absolute;bottom:0;width:9px;height:9px;border:0 solid var(--line)}
+nav.tabs a.on::before{right:100%;border-width:0 2px 2px 0;border-bottom-right-radius:9px;box-shadow:1px 1px var(--in-tab),2px 2px var(--in-tab),3px 3px var(--in-tab)}
+nav.tabs a.on::after{left:100%;border-width:0 0 2px 2px;border-bottom-left-radius:9px;box-shadow:-1px 1px var(--in-tab),-2px 2px var(--in-tab),-3px 3px var(--in-tab)}
+header:has(.otabs){--line:var(--oc,#0d8b8b);--in-tab:#fff;border-bottom:1px solid #e2e5ea;padding-bottom:8px}
+/* The offices share the page's column, take more when their names need it, and scroll sideways inside the outline. */
+.otabs{position:relative;margin:0 var(--r) 0 var(--l);border:2px solid var(--line);border-radius:12px;overflow-x:auto;overflow-y:hidden;
+overscroll-behavior-x:contain;scrollbar-width:none}.otabs::-webkit-scrollbar{display:none}
+.orow{display:flex;gap:3px;width:max-content;min-width:100%;padding:3px}
+.otab{flex:1 1 0;min-width:max-content;height:38px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;
+background:linear-gradient(var(--c),var(--c)) 0 100%/100% 0 no-repeat;color:var(--c);font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap;
+-webkit-tap-highlight-color:transparent}.otab:hover{background-color:#edf0f4}
+.otab.on{background-color:transparent;background-size:100% 100%;color:#fff}
+.otab:focus-visible{outline:2px solid var(--c);outline-offset:-2px}.otab.on:focus-visible{outline-color:#fff;outline-offset:-4px}
 .otab span{max-width:220px;overflow:hidden;text-overflow:ellipsis}
-.otab b{min-width:18px;padding:0 5px;border-radius:9px;background:#fff;color:#1d2330;font-size:12px;line-height:18px;text-align:center}
+.otab b{min-width:18px;padding:0 5px;border-radius:9px;background:var(--c);color:#fff;font-size:12px;line-height:18px;text-align:center}
+.otab.on b{background:#fff;color:#1d2330}
 .otab i{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-header:has(.otabs)+main{padding-top:26px}main[aria-busy]{opacity:.5}
-.how>.rvrow:first-child{border-top:0}.panel{background:#fff;border:1px solid #e2e5ea;margin:16px 0}nav.sub+.panel{margin-top:0}.panel>h3{margin:0;padding:8px 10px;background:var(--oc,#2b3a4a);color:#fff;
+main[aria-busy]{opacity:.5}
+.panel{background:#fff;border:1px solid #e2e5ea;margin:16px 0}nav.sub+.panel{margin-top:0}.panel>h3{margin:0;padding:8px 10px;background:var(--oc,#2b3a4a);color:#fff;
 font-size:15px}.panel>h3 small{color:#fff;font-weight:600;margin-left:4px}.panel>p,.panel>h4{margin:8px 10px}.panel>.rvlist{border:0}
 /* An office's own colour, wherever it's named: its title bar, the bar down a row's side, its column and its name. */
 .panel[data-oc]{border-color:var(--oc)}.rvrow[data-oc]{border-left:8px solid var(--oc);padding-left:10px;padding-right:10px;
@@ -224,11 +231,13 @@ main.chat form.ask{padding:8px max(10px,var(--in),env(safe-area-inset-right)) ma
 var(--in),env(safe-area-inset-left))}html[data-kb] main.chat form.ask{padding-bottom:8px}
 form.ask textarea{touch-action:pan-y pinch-zoom;overscroll-behavior:contain}
 @media (max-width:640px){.steps li:not(.on) i{display:none}.steps li a{padding:5px 10px}body{font-size:14px}main{padding:10px}header{--side:10px}
-header .top{gap:6px}nav.tabs{gap:0}.otabs{--lip:10px}.otab{padding-left:12px;padding-right:12px}header:has(.otabs)+main{padding-top:20px}
+header .top{gap:6px}nav.tabs{gap:0}nav.tabs a{padding:0 9px}.orow{gap:1px}.otab{gap:4px;padding:0 7px}
 nav.sub{margin-top:-4px}.sticky{padding-left:10px;padding-right:10px}
 #list{--side:10px;padding-top:10px}
 .segs a,.segs label{padding:6px 8px;font-size:13px}th,td{padding:5px 4px}.hide-s{display:none}h2{font-size:19px}}
 @media (max-width:836px){.orow{min-width:100%}}
+.msg.bot.charted{max-width:min(100%,680px)}.msg.charted>p,.msg.charted>ul{color:#5b6475;font-size:13px}details.nums{border:0;background:none;margin:0;padding:0}details.nums summary{
+font-size:13px;color:#0f766e}details.nums p,details.nums ul{font-size:13px}
 """
 
 # Every page works as plain links and forms. With scripts on, nothing reloads the page: links and forms fetch the
@@ -241,18 +250,22 @@ function main(){return D.querySelector('main')}
 // what scrolls: the message list on the Chat tab, the page on the others
 function list(){return D.getElementById('list')}
 function top(){var l=list();return l?l.scrollTop:scrollY}
-function setTop(y){var l=list();if(l){scrollTo(0,0);l.scrollTop=y}else scrollTo(0,y)}
+// A phone's browser may rest a page a little above 0 to clear its own toolbar. Moving that one to 0 would put the header
+// under the toolbar, so only a page that has moved down goes back up.
+function home(){if(scrollY>0)scrollTo(0,0)}
+function setTop(y){var l=list();if(l){home();l.scrollTop=y}else scrollTo(0,y)}
 function tabOf(m){return (m||main()).className}
 function pageKey(u){u=new URL(u,location.href);return u.pathname+'|'+(u.searchParams.get('part')||'')+'|'+officeIn(u)}
 function officeIn(u){return new URL(u,location.href).searchParams.get('office')||''}
-// The office tabs: the picked one is kept in view, and last remembers it for the pages that have none. When the pick
-// changes on a wide screen its colour pours down from the stripe; never on a first load.
+// The office tabs: the picked one is kept in view, the outline takes its colour, and last remembers it for the pages that
+// have none. When the pick changes on a wide screen its colour fills up from the bottom; never on a first load.
 var last='';
 function office(){var on=D.querySelector('.otabs .on');return on?on.dataset.office:null}
 function bar(was){var b=D.querySelector('.otabs'),on=b&&b.querySelector('.on');if(!on)return;last=on.dataset.office;
+ D.querySelector('header').style.setProperty('--oc',on.style.getPropertyValue('--c'));
  b.scrollLeft=on.offsetLeft-(b.clientWidth-on.offsetWidth)/2;
  if(was==null||was===last||!on.animate||calm()||innerWidth<=640)return;
- on.animate([{backgroundSize:'100% 6px'},{backgroundSize:'100% 100%'}],{duration:300,easing:'cubic-bezier(.3,0,.2,1)'})}
+ on.animate([{backgroundSize:'100% 0'},{backgroundSize:'100% 100%'}],{duration:300,easing:'cubic-bezier(.3,0,.2,1)'})}
 function mark(a){var on=D.querySelector('.otabs .on');if(on){on.classList.remove('on');on.removeAttribute('aria-current')}
  a.classList.add('on');a.setAttribute('aria-current','page')}
 function pickOffice(a){var was=office();mark(a);bar(was);main().setAttribute('aria-busy','true');
@@ -310,8 +323,8 @@ function header(){fetch(location.href,{credentials:'same-origin'}).then(function
 // A link in the page that names a tab pulses that tab, so the eye follows the switch.
 function pulse(want){var a=D.querySelector('nav.tabs a[data-tab='+want+']');
  if(!a||!a.animate||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- a.animate([{backgroundColor:'#bfe3e3',boxShadow:'inset 0 -3px 0 #0d8b8b,0 0 0 0 rgba(13,139,139,.55)'},
-  {backgroundColor:'#fff',boxShadow:'inset 0 -3px 0 #0d8b8b,0 0 0 9px rgba(13,139,139,0)'}],
+ a.animate([{backgroundColor:'#bfe3e3',boxShadow:'0 0 0 0 rgba(13,139,139,.55)'},
+  {backgroundColor:'#fff',boxShadow:'0 0 0 9px rgba(13,139,139,0)'}],
   {duration:650,iterations:2,easing:'ease-out'})}
 function switchTab(want,href,link){++seq;main().removeAttribute('aria-busy');var cur=tabOf(),   // an office still loading gives way
  to=new URL(href,location.href).href;if(link)pulse(want);
@@ -345,7 +358,7 @@ function fit(){var v=window.visualViewport,h=D.documentElement;if(!v||v.scale>1.
  var at=list()&&held&&held.isConnected&&Math.abs(gap(held))<3;
  h.style.setProperty('--vh',v.height+'px');h.style.setProperty('--vw',v.width+'px');h.style.setProperty('--vt',Math.max(0,v.offsetTop)+'px');
  h.toggleAttribute('data-kb',innerHeight-v.height>120);
- if(!list())return;if(scrollY)scrollTo(0,0);room();if(at)list().scrollTop+=gap(held)}
+ if(!list())return;home();room();if(at)list().scrollTop+=gap(held)}
 // The sizes can still be moving when the event comes (a keyboard sliding, a page changing scale), so it looks once more.
 var later;function follow(){fit();clearTimeout(later);later=setTimeout(fit,300)}
 if(window.visualViewport){visualViewport.addEventListener('resize',follow);visualViewport.addEventListener('scroll',fit)}
@@ -490,12 +503,22 @@ class Review:
         self.reviewer, self.writable = reviewer, writable
         self.secret = secrets.token_bytes(32)
         self.csrf = secrets.token_hex(16)
+        self.kept = Kept(store)
         self.flow = Flow(self)
         self.chat = Chat(store, programs, reviewer, config, audit)
 
     def facts(self, p: Program) -> Facts:
         # The page is for the person curating, so names are shown in full; the model's policy is separate.
-        return Facts(self.store, p, self.programs, lambda f, la: display_name(f, la, "full"))
+        return self.kept(("facts", p.name), lambda: Facts(self.store, p, self.programs, lambda f, la: display_name(f, la, "full")))
+
+    def ready(self) -> None:
+        """Works out what Roster and Results need before the first click on them."""
+        try:
+            for p in self.programs:
+                self.facts(p)
+                self.flow.doors(p)
+        except sqlite3.Error:
+            pass                            # closed while this ran, or a file it can't read: the page itself says so
 
     # -- page frame --------------------------------------------------------
 
@@ -517,7 +540,7 @@ class Review:
         note = f'<p class="msg">{_e(msg)}</p>' if msg else ""
         head = "" if tab == "chat" or not titled else f"<h2>{_e(title)}</h2>"
         return (f"<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>"
-                f"<title>{_e(title)}</title><style>{CSS}</style></head><body><header><div class=top><b>{_e(name)}"
+                f"<title>{_e(title)}</title><style>{CSS}{CHART_CSS}</style></head><body><header{_colored(offices)}><div class=top><b>{_e(name)}"
                 f"</b>{nav}<span class=end>{home}{mode}</span></div>{offices['bar'] if offices else ''}</header>"
                 f"<main class={tab}{_colored(offices)}>{note}{head}{body}</main>{APP_JS}</body></html>")
 
@@ -1016,6 +1039,7 @@ def serve(store: Store, programs: list[Program], config: Config, audit: AuditLog
               "each --allow-host.", file=sys.stderr)
     print(f"ngpvan-mcp-review: http://{host}:{httpd.server_address[1]}/ ({'decisions on' if writable else 'read only'})")
     try:
+        threading.Thread(target=review.ready, daemon=True).start()
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass

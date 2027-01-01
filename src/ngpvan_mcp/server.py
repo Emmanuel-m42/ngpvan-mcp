@@ -20,11 +20,12 @@ from mcp_types import ToolAnnotations
 from pydantic import Field, ValidationError
 
 from . import answer_tools as at
+from . import chart_app
 from . import tools as t
 from .audit import AuditLog
 from .config import Config
 from .privacy import mask_text, mask_typed, scrub
-from .programs import Program
+from .programs import MEANS, Program
 from .roster import ACTIONS
 from .store import ROLES, Store
 
@@ -191,7 +192,7 @@ def expected_words(programs: list[Program]) -> set[str]:
     """What the text arguments can hold: the programs, their offices and prefixes, and the tools' own choices. The audit log
     keeps these as typed, and only the length of anything else."""
     ours = {w.lower() for p in programs for w in (p.name, *p.offices, *p.matching.our_tags)}
-    return ours | {*ACTIONS, *ROLES, "none", "office", "person", "day", "week", "precinct", "canvasser", "support", "undecided"}
+    return ours | {*ACTIONS, *ROLES, "none", "office", "person", "day", "week", "precinct", "canvasser", *MEANS}
 
 
 class Guard:
@@ -240,7 +241,7 @@ class AuditedServer(MCPServer):
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
         started = time.monotonic()
         try:
-            return await super().call_tool(name, arguments, context)
+            return chart_app.with_chart(name, await super().call_tool(name, arguments, context))
         except ToolError as exc:
             tool = next((x for x in await self.list_tools() if x.name == name), None)
             if tool is None or (isinstance(exc.__cause__, ValidationError) and not isinstance(exc, UnexpectedToolError)):
@@ -275,7 +276,7 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
         review has got (accounts seen, ours, not ours, not yet reviewed), how fresh the data is, and the rules."""
         return await guard("data_status", {}, t.data_status)
 
-    @mcp.tool(annotations=READ)
+    @mcp.tool(annotations=READ, meta=chart_app.META)
     async def program_results(
         start_date: Day,
         end_date: EndDay = None,
@@ -293,7 +294,7 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
                 "group_by": group_by, "person": person}
         return await guard("program_results", args, t.program_results)
 
-    @mcp.tool(annotations=READ)
+    @mcp.tool(annotations=READ, meta=chart_app.META)
     async def goal_progress(
         start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
     ) -> dict[str, Any]:
@@ -301,7 +302,7 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
         args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office}
         return await guard("goal_progress", args, t.goal_progress)
 
-    @mcp.tool(annotations=READ)
+    @mcp.tool(annotations=READ, meta=chart_app.META)
     async def canvasser_pace(
         start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
     ) -> dict[str, Any]:
@@ -352,12 +353,12 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
         was sent and who else was on them, and the decisions made about it."""
         return await guard("account_card", {"van_user_id": van_user_id, "program": program}, t.account_card)
 
-    @mcp.tool(annotations=READ)
+    @mcp.tool(annotations=READ, meta=chart_app.META)
     async def survey_results(
         start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
         question: Annotated[str | None, Field(description="A survey question's name or VAN ID. Leave it out for one line on "
                                                           "every question")] = None,
-        answer: Annotated[str | None, Field(description="One answer's name, or support or undecided as the program's settings "
+        answer: Annotated[str | None, Field(description="One answer's name, or support, undecided or oppose as the program's settings "
                                                         "define them")] = None,
         group_by: GroupBy = "none",
         among_question: Annotated[str | None, Field(description="With among_answer: look only at people by their answer to this "
@@ -372,7 +373,7 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
                 "answer": answer, "group_by": group_by, "among_question": among_question, "among_answer": among_answer}
         return await guard("survey_results", args, at.survey_results)
 
-    @mcp.tool(annotations=READ)
+    @mcp.tool(annotations=READ, meta=chart_app.META)
     async def activist_codes_applied(
         start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
         code: Annotated[str | None, Field(description="One code, by the program's label, VAN's name or its ID")] = None,
@@ -385,7 +386,7 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
                 "group": group, "group_by": group_by}
         return await guard("activist_codes_applied", args, at.activist_codes_applied)
 
-    @mcp.tool(annotations=READ)
+    @mcp.tool(annotations=READ, meta=chart_app.META)
     async def conversations_without_answers(
         start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
         question: Annotated[str | None, Field(description="Look for an answer to this question only")] = None,
@@ -395,7 +396,7 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
         args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office, "question": question}
         return await guard("conversations_without_answers", args, at.conversations_without_answers)
 
-    @mcp.tool(annotations=READ)
+    @mcp.tool(annotations=READ, meta=chart_app.META)
     async def compare_canvassers(
         start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
         question: Annotated[str | None, Field(description="Which question. Left out, it's the support question")] = None,
@@ -441,5 +442,10 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
                     "effective_from": effective_from, "effective_to": effective_to, "decision_id": decision_id,
                     "prefix": prefix, "dry_run": dry_run, "confirm_token": confirm_token}
             return await guard("record_roster_decision", args, t.record_roster_decision)
+
+    @mcp.resource(chart_app.URI, name="chart", title="Chart", mime_type=chart_app.MIME, meta={"ui": {"prefersBorder": True}},
+                  description="Shows the chart that comes with a tool's result")
+    def chart_page() -> str:
+        return chart_app.PAGE
 
     return mcp

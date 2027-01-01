@@ -75,6 +75,7 @@ ARCHIVED = {VETERAN}                   # VAN leaves these out of an export unles
 # What Northstar's settings say about its script. Lakeline has set nothing.
 SURVEY_SETTINGS = {
     "support_question": SUPPORT, "second_ask": SECOND, "support": ["Strong support", "Lean support"], "undecided": ["Undecided"],
+    "oppose": ["Lean oppose", "Strong oppose"],
     "asked_of": {PLAN: "supporters", SIGN: "supporters", VOLUNTEER: "supporters"}}
 CODE_SETTINGS = {c: {"label": label, "group": group} for c, (label, group) in CODE_LABELS.items()}
 

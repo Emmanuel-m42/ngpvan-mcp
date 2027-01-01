@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import re
 from dataclasses import dataclass, field
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -29,14 +30,19 @@ class Matching:
     our_tags: tuple[str, ...] = ()                # name prefixes the program's account system uses
 
 
+# What an answer to the support question can mean. Each is a list in the settings and nowhere else.
+MEANS = ("support", "undecided", "oppose")
+
+
 @dataclass(frozen=True)
 class Survey:
     """What a program says about its script's questions, by VAN's names or IDs. Nothing is worked out from a name."""
 
-    support_question: str = ""                    # the one question support and undecided are about
+    support_question: str = ""                    # the one question support and opposition are about
     second_ask: str = ""                          # the same question asked again after a pitch, when VAN has it as its own
     support: tuple[str, ...] = ()                 # the answers that mean support, on those two questions
     undecided: tuple[str, ...] = ()               # the answers that mean undecided, on those two questions
+    oppose: tuple[str, ...] = ()                  # the answers that mean they oppose, on those two questions
     asked_of: dict[str, str] = field(default_factory=dict)   # who a question is asked of, in a word: "supporters"
 
 
@@ -160,23 +166,24 @@ def _survey(name: str, given: Any) -> Survey:
     where = f"[programs.survey] of {name}"
     if not isinstance(given, dict):
         raise ProgramConfigError(f"{where} is a table of settings")
-    if unknown := set(given) - {"support_question", "second_ask", "support", "undecided", "asked_of"}:
+    if unknown := set(given) - {"support_question", "second_ask", "asked_of", *MEANS}:
         raise ProgramConfigError(f"{where} has no setting called {', '.join(sorted(unknown))}")
     for key in ("support_question", "second_ask"):
         if not isinstance(given.get(key, ""), str):
             raise ProgramConfigError(f"{key} in {where} is a question's name, in quotes")
-    for key in ("support", "undecided"):
+    for key in MEANS:
         if not isinstance(given.get(key, []), list) or not all(isinstance(x, str) for x in given.get(key, [])):
             raise ProgramConfigError(f'{key} in {where} is a list of answers in quotes, like ["Strong support"]')
     asked = given.get("asked_of", {})
     if not isinstance(asked, dict) or not all(isinstance(x, str) for x in asked.values()):
         raise ProgramConfigError(f'asked_of in {where} gives questions a word each, like "Yard sign" = "supporters"')
-    out = Survey(given.get("support_question", "").strip(), given.get("second_ask", "").strip(), tuple(given.get("support", [])),
-                 tuple(given.get("undecided", [])), dict(asked))
-    if (out.support or out.undecided or out.second_ask) and not out.support_question:
+    means = {word: tuple(given.get(word, [])) for word in MEANS}
+    out = Survey(given.get("support_question", "").strip(), given.get("second_ask", "").strip(), asked_of=dict(asked), **means)
+    if (any(means.values()) or out.second_ask) and not out.support_question:
         raise ProgramConfigError(f"{where} needs support_question, the question its other settings are about")
-    if both := {same_key(x) for x in out.support} & {same_key(x) for x in out.undecided}:
-        raise ProgramConfigError(f"{where} has {', '.join(sorted(both))} as both support and undecided")
+    for one, other in combinations(MEANS, 2):
+        if both := {same_key(x) for x in means[one]} & {same_key(x) for x in means[other]}:
+            raise ProgramConfigError(f"{where} has {', '.join(sorted(both))} as both {one} and {other}")
     return out
 
 

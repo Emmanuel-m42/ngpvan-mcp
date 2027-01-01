@@ -82,12 +82,13 @@ South = ["201", "202"]
 our_tags = []                  # your account system's name prefixes, such as "NSF_", set aside in people's names
 
 # Optional: what your script's questions mean, by their names in VAN. A number in front of an answer ("1 - Strong
-# support") can be left off. Without this, answers are counted and nothing is ever called support.
+# support") can be left off. Without this, answers are counted and nothing is ever called support or opposition.
 # [programs.survey]
 # support_question = "Mayor support"
 # second_ask = "Mayor support, second ask"      # the same question after a pitch, if it's its own question in VAN
 # support = ["Strong support", "Lean support"]
 # undecided = ["Undecided"]
+# oppose = ["Lean oppose", "Strong oppose"]
 # [programs.survey.asked_of]                    # who a question is asked of, when it isn't everyone
 # "Yard sign" = "supporters"
 

@@ -17,6 +17,7 @@ from . import answers as an
 from . import precincts as pc
 from .answers import CODES, FEW, SURVEY, Named, Said, percent, percent_words
 from .names import plural, whom
+from .programs import MEANS
 from .tools import (Toolbox, ToolInputError, _freshness, _not_set_up, _person_name, _range, _review, _set_up, _span, _src,
                     not_loaded_why, resolve)
 
@@ -215,9 +216,10 @@ def _find_question(ask: _Ask, text: str) -> Named:
 
 
 def _word(text: str) -> str | None:
-    """The two words the settings give a meaning to."""
+    """The words the settings give a meaning to."""
     return {"support": "support", "supporter": "support", "supporters": "support", "supportive": "support", "supporting": "support",
-            "undecided": "undecided", "undecideds": "undecided"}.get(" ".join(text.lower().removesuffix("voters").split()))
+            "undecided": "undecided", "undecideds": "undecided", **dict.fromkeys(
+                ("oppose", "opposes", "opposed", "opposing", "opposition", "opponent", "opponents"), "oppose")}.get(" ".join(text.lower().removesuffix("voters").split()))
 
 
 def _support_question(ask: _Ask, why: str) -> Named:
@@ -237,9 +239,9 @@ def _find_answers(ask: _Ask, q: Named, text: str) -> tuple[str, set[int]]:
     hits = an.find(names.answers[q.id].values(), text)
     if len(hits) == 1:
         return hits[0].name, {hits[0].id}
-    if word == "support":
-        raise ToolInputError(f"Nobody has set which answers to {q.name} mean support, so ask about its answers by name: "
-                             + "; ".join(a.name for a in names.answers[q.id].values()), "nobody has set which answers mean support")
+    if word in ("support", "oppose"):
+        raise ToolInputError(f"Nobody has set which answers to {q.name} mean {word}, so ask about its answers by name: "
+                             + "; ".join(a.name for a in names.answers[q.id].values()), f"nobody has set which answers mean {word}")
     if hits:
         raise _several(text, hits, "answer", f", or leave answer out to get every answer to {q.name}")
     raise ToolInputError(f"{q.name} has no answer called {text!r}. Its answers: "
@@ -278,10 +280,10 @@ def _tally(ask: _Ask, q: Named, rows: list[Said]) -> dict[str, Any]:
     for i in order:
         if by[i]:
             a = ask.names.answer(q.id, i)
-            means = next((w for w in ("support", "undecided") if i in ask.names.meaning(q, w)), None)
+            means = next((w for w in MEANS if i in ask.names.meaning(q, w)), None)
             out["answers"].append({"answer": a.name, "van_name": a.van, "people": by[i], "percent": percent(by[i], n)}
                                   | ({"means": means} if means else {}))
-    for word in ("support", "undecided"):
+    for word in MEANS:
         if means_ := ask.names.meaning(q, word):
             k = sum(by[i] for i in means_)
             out[word] = {"people": k, "percent": percent(k, n), "answers": [ask.names.answer(q.id, i).name for i in order if i in means_]}
@@ -313,10 +315,10 @@ def _yes(ask: _Ask, q: Named) -> int | None:
 
 
 def _top_line(ask: _Ask, q: Named, rows: list[Said]) -> str:
-    """One line for one question: support and undecided where the settings say what those are, the yes of a yes or no
+    """One line for one question: support, undecided and oppose where the settings say what those are, the yes of a yes or no
     question, else its top answer."""
     n, by = len(rows), Counter(s.row["answer_id"] for s in rows)
-    if means := [(w, m) for w in ("support", "undecided") if (m := ask.names.meaning(q, w))]:
+    if means := [(w, m) for w in MEANS if (m := ask.names.meaning(q, w))]:
         said = ", ".join(f"{w} {_share(k, n, _base(ask, q, n)) if not i else f'{percent_words(k, n)} ({k:,})'}"
                          for i, (w, m) in enumerate(means) for k in [sum(by[x] for x in m)])
         return f"{q.name}: {said}.{_few(n)}"
@@ -339,7 +341,7 @@ def _measure(ask: _Ask, q: Named, rows: list[Said], answer: str | None) -> list[
     """What to follow through groups and weeks: the answer asked for, else support, else yes, else the most common answer."""
     if answer:
         return [_find_answers(ask, q, answer)]
-    if means := [(w, m) for w in ("support", "undecided") if (m := ask.names.meaning(q, w))]:
+    if means := [(w, m) for w in MEANS if (m := ask.names.meaning(q, w))]:
         return means
     if not rows:
         return []
@@ -502,16 +504,15 @@ def _overview(ask: _Ask, heard: an.Heard) -> dict[str, Any]:
             lines.append(_top_line(ask, q, rows))
             tally = _tally(ask, q, rows)
             found.append({"question": q.name, "people_who_answered": tally["people_who_answered"],
-                          **({w: tally[w] for w in ("support", "undecided") if w in tally}),
-                          "top_answers": sorted(tally["answers"], key=lambda a: -a["people"])[:3]})
+                          **({"asked_of": word} if (word := ask.names.asked_of(q)) else {}),
+                          **({w: tally[w] for w in MEANS if w in tally}),
+                          "answers": {a["answer"]: a["people"] for a in tally["answers"]}})
     if hardly:
         lines.append(f"Hardly asked by {ask.p.name}, so there is nothing to read in {'it' if len(hardly) == 1 else 'them'}"
                      f"{' (all offices together)' if ask.office else ''}: {_with_people(hardly)}.")
     people, undated = len({s.voter for s in shown}), ask.undated(SURVEY)
     lines.insert(0, f"{ask.who}{ask.when}: {plural(people, 'person', 'people')} answered at least one question." if people else
                  f"{ask.who}{ask.when}: no survey answers counted.")
-    if len(found) > 1:
-        lines.append("Each percentage is of the people who answered that question.")
     codes = [c.label or c.name for c in ask.names.codes.values()]
     return ask.head() | {
         "answer_lines": lines + ask.waiting_line(shown) + ask.away_line(heard.said, "answer", "recorded", more=bool(people))
@@ -591,12 +592,12 @@ def _one_question(ask: _Ask, heard: an.Heard, q: Named, answer: str | None, by: 
             k = _count(rows, ids_)
             counted["asked_about"] = {"answer": word_, "people": k, "percent": percent(k, n)}
             lines.append(f"{prefix}{q.name}: {word_} {_share(k, n, base)}.")
-        elif "support" in tally or "undecided" in tally:
-            shares = [(w, tally[w]["people"]) for w in ("support", "undecided") if w in tally]
-            bits = [f"{w} {f'{percent_words(k, n)} ({k:,})' if i else _share(k, n, base)}" for i, (w, k) in enumerate(shares)]
+        elif words := [w for w in MEANS if w in tally]:
+            bits = [f"{w} {f'{percent_words(k, n)} ({k:,})' if i else _share(k, n, base)}" for i, (w, k) in enumerate(
+                (w, tally[w]["people"]) for w in words)]
             lines.append(f"{prefix}{q.name}: {', '.join(bits)}.")
-            if "support" in tally:
-                lines.append(f"Support means {pc.and_(tally['support']['answers'])}, as {ask.p.name}'s settings say.")
+            if means := ", and ".join(f"{w} means {pc.and_(tally[w]['answers'])}" for w in ("support", "oppose") if w in tally):
+                lines.append(f"{means[0].upper()}{means[1:]}, as {ask.p.name}'s settings say.")
             lines.append(f"Every answer: {_all_line(ask, q, rows)}.")
         else:
             lines.append(f"{prefix}{q.name}, of {base}: {_all_line(ask, q, rows)}.")
@@ -626,14 +627,18 @@ def _one_question(ask: _Ask, heard: an.Heard, q: Named, answer: str | None, by: 
     if by == "week":
         moves = [_movement(ask, q, every, what, ids) for what, ids in _measure(ask, q, rows, answer)]
         result["weeks"] = moves
-        for i, m in enumerate(moves[:1]):
-            lines.extend(_week_lines(q, m))
-        if len(moves) > 1:
-            result["weeks_note"] = f"{moves[1]['answer']} by week is in weeks too."
+        # Support and opposition are both told; undecided is what's left between them.
+        told = [m for m in moves if m["answer"] != "undecided"] or moves[:1]
+        for i, m in enumerate(told):
+            lines.extend(x for x in _week_lines(q, m) if i + 1 == len(told) or x != TURNOVER)
+        if rest := [m["answer"] for m in moves if m not in told]:
+            result["weeks_note"] = f"{pc.and_(rest)} by week is in weeks too."
         lines[:] = [x for x in lines if not x.startswith("Every answer:")]
     elif by != "none" and n:
         measures = _measure(ask, q, rows, answer)
-        result["groups"] = _group_rows(ask, q, rows, by, measures, group)
+        # Asked for one of support, undecided and oppose, each row still has all three: one says little without the others.
+        rest = [(w, m) for w in MEANS if w != measures[0][0] and (m := names.meaning(q, w))] if measures[0][0] in MEANS and answer else []
+        result["groups"] = _group_rows(ask, q, rows, by, measures + rest, group)
         lines[:] = [x for x in lines if not x.startswith("Every answer:")]
         lines.extend(_group_lines(result["groups"], by, measures))
     if names.is_second_ask(q) and not among_answer:
@@ -657,6 +662,10 @@ def _one_question(ask: _Ask, heard: an.Heard, q: Named, answer: str | None, by: 
     return result | {"left_out": ask.left_out(said, "answers", undated), "not_in_the_data": NOT_HERE} | ask.tail(SURVEY)
 
 
+WENT = (("moved_to_support", "support", "moved to support"), ("moved_to_oppose", "oppose", "moved to oppose"),
+        ("stayed_undecided", "undecided", "stayed undecided"))
+
+
 def _second_ask(ask: _Ask, heard: an.Heard, q: Named, counted: dict[str, Any]) -> list[str]:
     """What became of the people undecided at first: asked again or not, and where they went, on the same day."""
     names = ask.names
@@ -670,12 +679,11 @@ def _second_ask(ask: _Ask, heard: an.Heard, q: Named, counted: dict[str, Any]) -
     then = {(s.voter, s.day): s for s in an.latest((s for s in rows if s.row["question_id"] == q.id), lambda s: (s.voter, s.day))}
     again = [then[k] for s in unsure if (k := (s.voter, s.day)) in then]
     n = len(again)
-    # Only what the settings give a meaning to is called support, or still undecided. The rest gave another answer.
-    went = {key: _count(again, ids) for key, word in (("moved_to_support", "support"), ("stayed_undecided", "undecided"))
-            if (ids := names.meaning(q, word))}
-    other = n - sum(went.values())
+    # Only what the settings give a meaning to is called support, opposition or still undecided. The rest gave another answer.
+    went = {key: _count(again, ids) for key, word, _ in WENT if (ids := names.meaning(q, word))}
+    other, elsewhere = n - sum(went.values()), {"moved_to_support", "stayed_undecided"} <= went.keys()
     counted["undecided_at_first"] = {"people": len(unsure), "asked_again": n} | went | {
-        "went_elsewhere" if len(went) == 2 else "gave_another_answer": other} | (
+        "went_elsewhere" if elsewhere else "gave_another_answer": other} | (
         {"percent_moved_to_support": percent(went["moved_to_support"], n)} if "moved_to_support" in went else {}) | (
         {"too_few_to_read_much_into": True} if 0 < n < FEW else {})
     if not unsure:
@@ -683,8 +691,8 @@ def _second_ask(ask: _Ask, heard: an.Heard, q: Named, counted: dict[str, Any]) -
     if not n:
         return [f"Of the {plural(len(unsure), 'person', 'people')} undecided on {q1.name}, nobody was asked again the same day."]
     parts = [f"{went[key]:,} {words}" + (f" ({percent_words(went[key], n)})" if key == "moved_to_support" else "")
-             for key, words in (("moved_to_support", "moved to support"), ("stayed_undecided", "stayed undecided")) if key in went]
-    parts.append(f"{other:,} {'went elsewhere' if len(went) == 2 else 'gave another answer'}")
+             for key, _, words in WENT if key in went]
+    parts.append(f"{other:,} {'went elsewhere' if elsewhere else 'gave another answer'}")
     return [f"Of the {plural(len(unsure), 'person', 'people')} undecided on {q1.name}, {n:,} {'was' if n == 1 else 'were'} asked again the "
             f"same day{f': {pc.and_(parts)}' if went else ''}." + (f" {plural(n, 'person', 'people')} is too few to read much into." if n < FEW else "")]
 
@@ -761,6 +769,8 @@ async def activist_codes_applied(tb: Toolbox, start_date: str, end_date: str | N
                                                        "means isn't known here."}))
     each.sort(key=lambda c: -c["people"])
     counted["codes"] = each
+    if one or kind:
+        counted["asked_for"] = {k: each[0][k] for k in ("code", "no_label") if k in each[0]} if one else {"group": kind}
     # In the lines and not only the note: an assistant asked for a percentage gave both counts and left the division to the reader.
     lines, talk = [], (f"In the same dates, {ask.who} talked to {plural(talked, 'person', 'people')}. That isn't how many were asked: "
                        "nothing is saved for a box nobody checked, so there's no percentage.")
@@ -950,7 +960,8 @@ async def compare_canvassers(tb: Toolbox, start_date: str, end_date: str | None 
     said = ask.about(heard, q)
     all_offices = an.latest(s for s in said if s.bucket == "counted")
     rows = ask.here(all_offices)
-    measures = [(w, m) for w in ("support", "undecided") if (m := ask.names.meaning(q, w))] or [
+    means = [(w, m) for w in MEANS if (m := ask.names.meaning(q, w))]
+    measures = means or [
         (ask.names.answer(q.id, i).name, {i}) for i, _ in Counter(s.row["answer_id"] for s in all_offices).most_common(2)]
     everyone, split = [], []
     for o in [ask.office] if ask.office else _offices(ask, rows):
@@ -1013,7 +1024,8 @@ async def compare_canvassers(tb: Toolbox, start_date: str, end_date: str | None 
         "answer_lines": lines + ask.waiting_line(rows) + ask.away_line(said, "answer", "recorded", to, bool(rows)) + ask.blank_line(said, "answer")
         + ask.unreviewed_line(said, "answer", to) + ask.unknown_line(said, "answer", to) + ask.no_committee_line(said, "answer", to)
         + ask.undated_line(undated, "answer", to),
-        "counted": {"question": q.name, "people_who_answered": len(rows), "compared": [w for w, _ in measures]},
+        "counted": {"question": q.name, "people_who_answered": len(rows), "compared": [w for w, _ in measures]} | (
+            {"answers_that_mean": {w: [ask.names.answer(q.id, i).name for i in sorted(ids)] for w, ids in means}} if means else {}),
         "stand_apart": apart, "everyone_else": others,
         "how_compared": f"Each canvasser beside the others in the same office. Someone stands apart with {FEW} or more people, a share at "
                         f"least {an.APART} points from the rest, and a gap chance alone would give less than 1 time in 100. The rest are the "

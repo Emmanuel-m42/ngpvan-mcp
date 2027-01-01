@@ -163,7 +163,8 @@ Three layers, so any number can be traced back:
 
 1. **Raw rows**, as VAN sent them. Never edited.
 2. **Where each door stands**: the person whose account made it, and the office whose list has its precinct.
-3. **The count**, worked out fresh each time from layer 2, the roster and the precinct lists as they are now.
+3. **The count**, worked out from layer 2, the roster and the precinct lists as they are now, and never saved. The review
+   page holds it in memory between clicks and works it out again after any change to the database.
 
 A knock counts for a program when the account that made it (`CanvassedBy`) is on that program's roster,
 inside the dates the roster gives it, and the door is in one of the program's precincts (rule set `roster-v5`):
@@ -197,7 +198,7 @@ Survey answers and activist codes load after the knocks, each with its own expor
 loads them, and the tools say the rest isn't loaded, never 0. They count by the same rule as a door: **the account
 says whose it is, and the precinct says which office.**
 
-> Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220).
+> Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220), oppose 8% (83).
 
 - **Whose an answer is.** The account VAN shows as recording it. When that is blank, the canvasser on the knock it goes
   with. With neither, it's in no program's count, and the result says how many of those the committee has. The same goes
@@ -206,8 +207,9 @@ says whose it is, and the precinct says which office.**
 - **Each question has its own base.** Scripts branch, so a yard sign is asked of supporters and not of everyone. Every
   percentage names its question and how many people it's out of.
 - **People, not records.** Someone who answered a question twice in the dates counts once, by the latest answer.
-- **What means support is a setting.** `[programs.survey]` names the question and the answers. Without it nothing is called
-  support, and asking for it gets a question back.
+- **What means support is a setting, and so is what means opposition.** `[programs.survey]` names the question and the answers
+  for support, undecided and oppose, and all three are told together. Without it nothing is called either one, and asking
+  for it gets a question back.
 - **"The mayor question" is the one the program asks.** When a word fits several questions, it means the support question
   in the settings, or else the one far more of the program's people answered. If neither settles it, the tool asks which.
 - **A question the program hardly asks isn't read as its own.** A few answers can come in under someone else's question. The
@@ -300,11 +302,11 @@ until Confirm, and the decision goes to the log with undo like any other. A ques
 gets that office's cards. The model can't answer a card; it only asks.
 
 **Office tabs.** Roster and Results have a row of tabs, All offices and one for each office, so an organizer can
-work on just their own: its people, its account page, its doors by day and its warnings. The people to ask about come
+work on just their own: its people, how its accounts are made, its doors by day and its warnings. The people to ask about come
 first, under the office they probably belong to, and a tab says how many it has. Someone with no likely office is under
 All offices, and an office's tab says so. The pick is in the address (`?office=`), works without scripts, and stays
-between Roster and Results. The look follows a GOTV dashboard: each tab has its office's colour, and the picked one fills
-with it. An office's colour comes from a fixed set, or from `office_colors` in the settings if it is dark enough for white words.
+between Roster and Results. One outline goes around the picked page's tab and the offices under it, in the
+picked office's colour, so the two rows read as one. An office's colour comes from a fixed set, or from `office_colors` in the settings if it is dark enough for white words.
 
 **Pages and links.** Chat, Roster and Results are links in the title bar; Import and Decisions are small links on Roster.
 When the chat mentions the Roster tab or the Results tab, the words are a link; following it
@@ -349,6 +351,22 @@ page never scrolls sideways, before and after focusing the composer and after a 
 
 If a question doesn't name a program and the server tracks more than one, the tools refuse and say
 to ask which; they never add programs together.
+
+**Charts.** When a result has something to compare (answers, codes, offices, weeks, days, canvassers), the review page
+puts a chart over the answer, with the lines that say what isn't counted under it and the same numbers in words one
+tap away. A survey question is a pie beside its table, with support, undecided and opposition the same size above it,
+and offices are side by side. Asked about one answer, such as who leans toward support, it's a bar for each office or
+precinct with that answer's share. Where nobody answered it says so, and never 0%. Only the tool's own lines fold
+away. What an assistant wrote in its own words stays in sight, and so do rows it says don't count. In the words, a
+line that runs through names and numbers comes out as a list, by code. The server draws the chart from the tool's own
+result, never the model, so a chart can't show a number the data doesn't have. When a long list was cut to keep a
+result small, the headline is the total and the chart says rows are missing. A client that supports [MCP
+Apps](https://github.com/modelcontextprotocol/ext-apps) gets the same chart with the result. That was checked in the
+extension's own example host, in light and dark; it hasn't been tried in Claude yet. Canvassers are never ranked by
+what people told them: whoever talked to the most people is first. Two charts show what was recorded and not what
+people said: conversations with no answers go lowest share first, and codes go by how many people have one. A near tie
+has no winner, and a change by week is faint when it's no more than chance could give. A week with under 30 people is
+an open dot.
 
 ## Safety
 
@@ -539,7 +557,8 @@ nothing recorded is something to look at. Split by precinct, people with no prec
 they were one group under a single office. When two canvassers in an office differ, neither is singled out, and a canvasser is
 beside the others who don't stand apart. An answer taken back in VAN is no longer counted among those waiting for a review. Records
 with blanks, answers in no office and two questions with one name are handled, and the data behind these questions has none of
-those. No number the questions ask for changed, so the model wasn't run again. The scripted harness was.
+those. Charts and opposition came after it too, and no case asks about opposition yet. No number the questions ask for changed, so
+the model wasn't run again. The scripted harness was.
 
 This is the third full run since survey answers and activist codes were added. The first two passed 182 of 192 each, on 64
 cases. Most of what they missed was real. Asked why support went up, the model looked for a reason until it had no steps left

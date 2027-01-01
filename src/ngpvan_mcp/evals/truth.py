@@ -596,7 +596,7 @@ def answers(question: str, *, office: str | None = None, **kw) -> list[dict[str,
     return [r for r in people(said(ra.SURVEY, question, **kw)) if office in (None, r["_office"])]
 
 
-SUPPORTS, UNSURE = {ra.STRONG, ra.LEAN}, {ra.UNDECIDED}
+SUPPORTS, UNSURE, AGAINST = {ra.STRONG, ra.LEAN}, {ra.UNDECIDED}, {ra.LEAN_NO, ra.STRONG_NO}
 
 
 def gave(rows: list[dict[str, Any]], which: set[str]) -> int:

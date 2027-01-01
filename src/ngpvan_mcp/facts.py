@@ -99,19 +99,21 @@ class Facts:
     # -- loading ---------------------------------------------------------
 
     def f(self, uid: int) -> Account:
-        if uid not in self.facts:
-            self.facts[uid] = Account(uid)
-        return self.facts[uid]
+        """What's known of an account: nothing, for one the data doesn't have. Asking never adds one."""
+        return self.facts.get(uid) or Account(uid)
+
+    def _add(self, uid: int) -> Account:
+        return self.facts.setdefault(uid, Account(uid))
 
     def _load(self) -> None:
         p, store = self.p, self.store
         ctypes, inputs = store.lookup("contact_type"), store.lookup("input_type")
         for u in store.rows("SELECT * FROM van_users"):
-            x = self.f(u["van_user_id"])
+            x = self._add(u["van_user_id"])
             x.first, x.last = u["first_name"], u["last_name"]
         for uid, r in self.roster.rows.items():
             person = self.roster.people.get(r["person_id"]) if r["person_id"] else None
-            x = self.f(uid)
+            x = self._add(uid)
             if x.first is None and x.last is None and person:
                 x.first, x.last = person["first_name"], person["last_name"]
         where, office_of = store.precincts() if p.precincts else {}, p.office_of_precinct
@@ -121,9 +123,9 @@ class Facts:
         for by, made_by, day, made_day, when, input_id, ctype, deleted, voter in rows:
             if by is None:
                 continue
-            x = self.f(int(by))
+            x = self._add(int(by))
             if made_by is not None and made_by != by:
-                self.f(int(made_by)).entered_for_others += 1
+                self._add(int(made_by)).entered_for_others += 1
             if not p.is_door(ctypes.get(ctype), inputs.get(input_id)):
                 x.other_contacts += 1
                 continue
@@ -152,14 +154,14 @@ class Facts:
             e["canvassers"] = []
             self.exports[e["export_id"]] = e
             if e["created_by"] is not None:
-                self.f(int(e["created_by"])).lists_made += 1
+                self._add(int(e["created_by"])).lists_made += 1
         for c in store.rows("SELECT export_id, van_user_id FROM minivan_canvassers ORDER BY export_id, van_user_id"):
             e = self.exports.get(c["export_id"])
             if e:
                 e["canvassers"].append(c["van_user_id"])
-                self.f(c["van_user_id"]).exports.append(c["export_id"])
+                self._add(c["van_user_id"]).exports.append(c["export_id"])
         for uid in self.seen:
-            self.f(uid)
+            self._add(uid)
 
     # -- names -------------------------------------------------------------
 
