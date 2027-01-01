@@ -129,8 +129,10 @@ from ngpvan_mcp.demo import build
 def test_it(state):
     assert build._template(state).read_text() == state
 """)
+    # Settings of its own: with /dev/null for them, pytest takes /dev for the top and looks through it, which a sandbox can refuse.
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
     root = Path(__file__).parent.parent
-    run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-c", os.devnull, "--rootdir", str(tmp_path), "-p", "stand_in", "-p",
+    run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-c", str(tmp_path / "pytest.ini"), "-p", "stand_in", "-p",
                           "tests.conftest", "-n", "2", "--dist", "each", str(tmp_path / "test_both.py")], capture_output=True,
                          text=True, timeout=120, cwd=tmp_path, env={k: v for k, v in os.environ.items() if "PYTEST" not in k}
                          | {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(root)]), "TMPDIR": str(tmp_path)})
