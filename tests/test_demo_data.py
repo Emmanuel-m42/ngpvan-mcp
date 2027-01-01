@@ -50,11 +50,14 @@ def _changeable(x, found):
 
 def test_each_fake_van_has_the_whole_data_and_shares_none_of_it():
     """A test changes its VAN's records as it likes, and no other VAN, nor the demo's own tables, changes with it."""
-    one, two = FakeVan().data, rb.committee_data()
-    assert one == two == rb._build()
-    mine, tables = _changeable(one, {}), {}
+    one, two, asked = FakeVan().data, FakeVan().data, rb.committee_data()
+    assert one == two == asked == rb._build()
+    tables = {}
     for table in (rb.CONTACT_TYPES, rb.INPUT_TYPES, rb.RESULT_CODES, rb.CHANGE_TYPES):
-        _changeable(table, tables)
-    assert len(mine) > 50_000 and not mine.keys() & _changeable(two, {}).keys() and not mine.keys() & tables.keys()
+        before = len(tables)
+        assert len(_changeable(table, tables)) > before    # there is something in it to share
+    found = [_changeable(x, {}).keys() for x in (one, two, asked)] + [tables.keys()]
+    assert min(len(x) for x in found[:3]) > 50_000
+    assert len(set().union(*found)) == sum(len(x) for x in found)    # nothing is in two of them
     given = {"resources": ["ContactHistory"], "records": [{}]}
     assert FakeVan(given).data == given and FakeVan(given).data["records"][0] is not given["records"][0]
