@@ -26,6 +26,11 @@ expiry.
    the newest first, up to `precincts_per_pull` a run. The precinct is kept
    and the rest of the response is dropped where it is read.
 
+6. Between those, the same export for ContactsSurveyResponses and
+   ContactsActivistCodes, each with its own window, cursor and pull record in
+   `answer_pulls`, and the names of questions, answers and codes. If VAN
+   refuses either one, the knocks already loaded stand, and why is kept.
+
 The MCP server never runs any of this. It answers from whatever the last
 pull loaded and says when that was.
 """
@@ -36,7 +41,7 @@ import csv
 import io
 import json
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -46,7 +51,8 @@ import anyio
 import httpx
 
 from .client import VanApiError, VanClient
-from .store import Store
+from .programs import Program
+from .store import CODES, SURVEY, Store
 
 Sleep = Callable[[float], Awaitable[None]]
 Clock = Callable[[], datetime]
@@ -67,7 +73,29 @@ CORE = {
 }
 REQUIRED = ("contact_id", "canvassed_by", "date_canvassed", "contact_type_id", "input_type_id")
 INT_FIELDS = {"contact_id", "van_id", "result_id", "canvassed_by", "committee_id", "created_by", "input_type_id",
-              "contact_type_id", "change_type_id", "team_id", "script_id", "minivan_campaign_id"}
+              "contact_type_id", "change_type_id", "team_id", "script_id", "minivan_campaign_id", "record_id", "question_id",
+              "answer_id", "code_id", "recorded_by"}
+
+# Survey answers and codes. The names are the ones Bonterra's data dictionary has for the same tables; this export's own
+# header is not yet confirmed against a live key. Who recorded it and the knock it goes with are settings.
+_ANSWER_CORE = {
+    "vanid": "van_id",
+    "committeeid": "committee_id",
+    "datecreated": "date_created",
+    "datecanvassed": "date_canvassed",
+    "inputtypeid": "input_type_id",
+    "contacttypeid": "contact_type_id",
+    "changetypeid": "change_type_id",
+}
+ANSWER_COLUMNS = {
+    SURVEY: _ANSWER_CORE | {"contactssurveyresponseid": "record_id", "surveyquestionid": "question_id",
+                            "surveyresponseid": "answer_id"},
+    CODES: _ANSWER_CORE | {"contactsactivistcodeid": "record_id", "activistcodeid": "code_id"},
+}
+ANSWER_KEY = {SURVEY: "ContactsSurveyResponseID", CODES: "ContactsActivistCodeID"}
+ANSWER_REQUIRED = {SURVEY: ("record_id", "van_id", "question_id", "answer_id", "date_canvassed"),
+                   CODES: ("record_id", "van_id", "code_id", "date_canvassed")}
+DEFAULT_ANSWER_COLUMNS = {"recorded_by": "CanvassedBy", "contact_id": "ContactsContactID"}
 
 # Evidence columns that may or may not be offered by fields/ContactHistory. The names are
 # configurable ([export.optional_columns]); a missing column just means no evidence of that kind.
@@ -119,19 +147,29 @@ def parse_contact_history(text: str, deletion_types: set[int], optional: dict[st
     """Parse one ContactHistory export file. Column names match case-insensitively; columns this code
     doesn't map are kept in `extra`; a missing required column is an error that names it."""
     optional = DEFAULT_OPTIONAL if optional is None else optional
+    return _parse(text, "ContactHistory", {v.lower(): k for k, v in optional.items()} | CORE, REQUIRED, "contact_id",
+                  "ContactsContactID", deletion_types)
+
+
+def parse_answers(text: str, resource: str, deletion_types: set[int], columns: dict[str, str]
+                  ) -> tuple[list[dict[str, Any]], list[str]]:
+    """Parse one file of survey answers or codes, the same way. `columns` names the two that are settings: who recorded it
+    and the knock it goes with. Either can be missing; a record then shows less about whose it is."""
+    return _parse(text, resource, ANSWER_COLUMNS[resource] | {v.lower(): k for k, v in columns.items()}, ANSWER_REQUIRED[resource],
+                  "record_id", ANSWER_KEY[resource], deletion_types)
+
+
+def _parse(text: str, resource: str, known: dict[str, str], required: tuple[str, ...], key: str, key_column: str,
+           deletion_types: set[int]) -> tuple[list[dict[str, Any]], list[str]]:
     reader = csv.reader(io.StringIO(text.lstrip("﻿")))
     try:
         header = next(reader)
     except StopIteration:
         return [], []
-    names: list[str | None] = []
-    opt_by_lower = {v.lower(): k for k, v in optional.items()}
-    for col in header:
-        key = col.strip().lower()
-        names.append(CORE.get(key) or opt_by_lower.get(key))
-    missing = [f for f in REQUIRED if f not in names]
+    names: list[str | None] = [known.get(col.strip().lower()) for col in header]
+    missing = [f for f in required if f not in names]
     if missing:
-        raise ExportFormatError(f"ContactHistory export is missing column(s): {', '.join(missing)}; "
+        raise ExportFormatError(f"{resource} export is missing column(s): {', '.join(missing)}; "
                                 f"got {', '.join(header)}")
     rows = []
     for line in reader:
@@ -146,12 +184,12 @@ def parse_contact_history(text: str, deletion_types: set[int], optional: dict[st
                 try:
                     row[name] = parse_van_datetime(value) if dated else _int(value)
                 except (ValueError, OverflowError):     # the cell can be a voter's, and this is saved and shown
-                    raise ExportFormatError(f"line {reader.line_num} of the ContactHistory export has a {col.strip()} "
+                    raise ExportFormatError(f"line {reader.line_num} of the {resource} export has a {col.strip()} "
                                             f"that isn't a {'date' if dated else 'number'}") from None
             else:
                 row[name] = value
-        if row.get("contact_id") is None:       # nothing to match a later version of it to, so it would count twice
-            raise ExportFormatError(f"line {reader.line_num} of the ContactHistory export has no ContactsContactID")
+        if row.get(key) is None:       # nothing to match a later version of it to, so it would count twice
+            raise ExportFormatError(f"line {reader.line_num} of the {resource} export has no {key_column}")
         row["deleted"] = row.get("change_type_id") in deletion_types
         rows.append(row)
     return rows, [h.strip() for h in header]
@@ -185,6 +223,10 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# The settings tables under [export] for the two columns above, and where each goes in PullSettings.
+ANSWER_SETTINGS = {"survey_responses": "survey_columns", "activist_codes": "code_columns"}
+
+
 @dataclass
 class PullSettings:
     first_window_days: int = 89          # VAN allows 90; a day of margin
@@ -196,13 +238,28 @@ class PullSettings:
     precincts: bool = False                    # look up precincts; on when a program has a precinct tracker
     precinct_field: str = "Precinct"           # the district field's name in this VAN
     precincts_per_pull: int | None = 2000      # at 5 requests a second, under 7 minutes
+    survey_responses: bool = True              # load survey answers
+    activist_codes: bool = True                # load activist codes applied
+    survey_columns: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_ANSWER_COLUMNS))
+    code_columns: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_ANSWER_COLUMNS))
+
+    def loads(self, resource: str) -> bool:
+        """Is this resource one the settings say to load?"""
+        return {SURVEY: self.survey_responses, CODES: self.activist_codes}[resource]
+
+    def answer_columns(self, resource: str) -> dict[str, str]:
+        return self.survey_columns if resource == SURVEY else self.code_columns
 
     @classmethod
     def from_mapping(cls, data: dict[str, Any]) -> PullSettings:
         pull = dict(data.get("pull", {}))
-        opt = data.get("export", {}).get("optional_columns")
+        export = data.get("export", {})
+        opt = export.get("optional_columns")
         if opt is not None:
             pull["optional_columns"] = dict(opt)
+        for table, name in ANSWER_SETTINGS.items():
+            given = {"contact_id" if k == "contact" else k: v for k, v in export.get(table, {}).items()}
+            pull[name] = DEFAULT_ANSWER_COLUMNS | given
         # Precincts are looked up only for a program that has a precinct tracker to place doors with.
         pull.setdefault("precincts", any(p.get("precincts") or p.get("tracker_files")
                                              for p in data.get("programs", [])))
@@ -221,15 +278,18 @@ class PullResult:
     columns: list[str]
     precincts: int = 0
     precincts_stopped: str | None = None
+    names_stopped: str | None = None                 # survey answers and codes: why their names didn't load
+    survey_and_codes: dict[str, dict[str, Any]] = field(default_factory=dict)   # each one's rows, or why it isn't loaded
 
 
 class Puller:
-    def __init__(self, van: VanClient, store: Store, settings: PullSettings | None = None, *,
+    def __init__(self, van: VanClient, store: Store, settings: PullSettings | None = None, *, programs: Sequence[Program] = (),
                  download: httpx.AsyncClient | None = None, sleep: Sleep = anyio.sleep,
                  clock: Clock = lambda: datetime.now(UTC)) -> None:
         self.van = van
         self.store = store
         self.settings = settings or PullSettings()
+        self.programs = programs               # what each one calls a door, for whose precinct to look up
         self.download = download
         self.sleep = sleep
         self.clock = clock
@@ -255,7 +315,17 @@ class Puller:
 
     async def requested_fields(self, resource: str = "ContactHistory") -> list[str]:
         """The configured evidence columns that `fields/{resource}` offers but doesn't export by default.
-        VAN documents that a field that isn't core must be named in `requestedFields`."""
+        VAN documents that a field that isn't core must be named in `requestedFields`. For survey answers and codes it's any
+        column the parser reads."""
+        if resource in ANSWER_COLUMNS:
+            want = {*ANSWER_COLUMNS[resource], *(c.lower() for c in self.settings.answer_columns(resource).values())}
+            try:
+                items = await self.van.get(f"/changedEntityExportJobs/fields/{resource}")
+            except VanApiError:
+                return []
+            items = items.get("items") if isinstance(items, dict) else items
+            return [str(f["fieldName"]) for f in items or [] if isinstance(f, dict) and not f.get("isCoreField")
+                    and str(f.get("fieldName", "")).lower() in want]
         if not self.settings.optional_columns:
             return []
         try:
@@ -277,20 +347,58 @@ class Puller:
         return out
 
     async def run(self) -> PullResult:
-        """One scheduled run: key profile, lookups, MiniVAN exports for the window, then the export."""
+        """One scheduled run: key profile, lookups, MiniVAN exports for the window, then the export, then survey answers and
+        codes. Those two can fail without failing the run: the knocks stand, and why is kept for the tools to say."""
         await self.pull_profile()
         await self.pull_lookups()
         start, _ = self.window("ContactHistory")
         await self.pull_minivan_exports(start)
         result = await self.pull("ContactHistory")
+        for resource in (SURVEY, CODES):
+            if self.settings.loads(resource):
+                result.survey_and_codes[resource] = await self.pull_answers(resource)
         if self.settings.precincts:
             result.precincts, result.precincts_stopped = await self.pull_precincts()
         return result
 
+    async def pull_answers(self, resource: str) -> dict[str, Any]:
+        """One pull of survey answers or codes, and the names for their IDs. What stopped it, if anything did, is kept with
+        the pull and given back, never raised."""
+        try:
+            got = await self.pull(resource)
+        except Exception as exc:             # not a stop by a person, which ends the run
+            return {"not_loaded": str(exc)[:300]}
+        return {"rows": got.rows, "deletions": got.deletions} | ({"names_not_loaded": got.names_stopped} if got.names_stopped else {})
+
+    async def _pull_names(self, resource: str) -> str | None:
+        """The names for question, answer and code IDs, archived ones too. Returns why not when VAN refuses: the records are
+        still worth having by ID."""
+        path = "/surveyQuestions" if resource == SURVEY else "/activistCodes"
+        try:
+            items, _ = await self.van.get_paged(path, limit=20_000, page_size=50 if resource == SURVEY else 200,
+                                                statuses="Active,Archived,Inactive")
+            (self.store.set_questions if resource == SURVEY else self.store.set_codes)(items)
+        except VanApiError as exc:
+            return f"VAN refused the names ({exc.status} {exc.code})"
+        except (KeyError, TypeError, ValueError):
+            return "VAN's list of names came in a form this can't read"
+        return None
+
+    async def _granted(self, resource: str) -> bool:
+        """False only when VAN lists this key's resources and this isn't one of them."""
+        try:
+            items = await self.van.get("/changedEntityExportJobs/resources")
+        except VanApiError:
+            return True                      # it can't say, so ask for the export and see
+        items = items.get("items") if isinstance(items, dict) else items
+        names = {str((x.get("resourceType") or x.get("name")) if isinstance(x, dict) else x).lower() for x in items or []}
+        return not names or resource.lower() in names
+
     async def pull_precincts(self) -> tuple[int, str | None]:
         """Precincts for people attempted who have none stored. Returns how many were looked up, and why it stopped
         if VAN refused: the counts don't depend on it, so a refusal never fails the pull."""
-        want = self.store.precincts_wanted(self.settings.precincts_per_pull)
+        at_door = (lambda contact, by: any(p.is_door(contact, by) for p in self.programs)) if self.programs else None
+        want = self.store.precincts_wanted(self.settings.precincts_per_pull, at_door)
         if not want:
             return 0, None
         name, got, done, stopped = self.settings.precinct_field, [], 0, None
@@ -371,18 +479,23 @@ class Puller:
         return start, now
 
     async def pull(self, resource: str = "ContactHistory") -> PullResult:
-        if resource != "ContactHistory":
-            raise PullError("only ContactHistory is loaded so far")
+        if resource != "ContactHistory" and resource not in ANSWER_COLUMNS:
+            raise PullError(f"only ContactHistory, {SURVEY} and {CODES} can be loaded")
+        answers = resource in ANSWER_COLUMNS
         start, end = self.window(resource)
         pull_id = self.store.start_pull(resource, _iso(start), _iso(end), at=_iso(self.clock()))
-        job_id = None
+        job_id = names_stopped = None
         try:
+            if answers and not await self._granted(resource):
+                raise PullError(f"VAN doesn't offer {resource} to this key")
             deletions = await self.deletion_types(resource)
             body: dict[str, Any] = {"dateChangedFrom": _van_ts(start), "dateChangedTo": _van_ts(end),
                                     "resourceType": resource, "excludeChangesFromSelf": False}
             requested = await self.requested_fields(resource)
             if requested:
                 body["requestedFields"] = requested
+            if resource == CODES:
+                body["includeInactive"] = True       # archived codes are left out of the export otherwise
             if self.settings.file_size_kb_limit:
                 body["fileSizeKbLimit"] = self.settings.file_size_kb_limit
             job = await self.van.post("/changedEntityExportJobs", body)
@@ -396,17 +509,23 @@ class Puller:
                     resp = await host.get(f["downloadUrl"])
                     if resp.status_code != 200:
                         raise PullError(f"download of an export file failed with HTTP {resp.status_code}")
-                    rows, columns = parse_contact_history(resp.text, deletions, self.settings.optional_columns)
-                    total += self.store.upsert_contacts(rows, pull_id, _iso(self.clock()))
+                    if answers:
+                        rows, columns = parse_answers(resp.text, resource, deletions, self.settings.answer_columns(resource))
+                        total += self.store.upsert_answers(resource, rows, pull_id, _iso(self.clock()))
+                    else:
+                        rows, columns = parse_contact_history(resp.text, deletions, self.settings.optional_columns)
+                        total += self.store.upsert_contacts(rows, pull_id, _iso(self.clock()))
                     dels += sum(1 for r in rows if r["deleted"])
+            if answers:
+                names_stopped = await self._pull_names(resource)
             expiry = min((f.get("dateExpired") for f in files if f.get("dateExpired")), default=None)
             self.store.finish_pull(pull_id, status="ok", job_id=job_id, rows=total, deletions=dels, files=len(files),
-                                   files_expire=expiry, columns=columns, message=job.get("message"),
-                                   at=_iso(self.clock()))
-            return PullResult(pull_id, job_id, _iso(start), _iso(end), total, dels, len(files), columns)
+                                   files_expire=expiry, columns=columns, message=names_stopped if answers else job.get("message"),
+                                   at=_iso(self.clock()), resource=resource)
+            return PullResult(pull_id, job_id, _iso(start), _iso(end), total, dels, len(files), columns, names_stopped=names_stopped)
         except BaseException as exc:             # stopped by a person too, so no pull is left looking like it's running
             self.store.finish_pull(pull_id, status="failed", job_id=job_id, message=f"{type(exc).__name__}: {exc}"[:300],
-                                   at=_iso(self.clock()))
+                                   at=_iso(self.clock()), resource=resource)
             if isinstance(exc, (VanApiError, PullError, ExportFormatError, httpx.HTTPError, KeyError, ValueError)):
                 raise PullError(f"pull failed: {exc}") from exc
             raise

@@ -33,7 +33,7 @@ from mcp import Client
 from .accounts import how_added
 from .audit import AuditLog
 from .config import Config
-from .evals.agent import CHAT_SYSTEM, OpenAIChat, mcp_tools
+from .evals.agent import CHAT_SYSTEM, OpenAIChat, mcp_tools, next_step
 from .flow import page_link, stray_row, warning_card
 from .names import plural, signed
 from .privacy import display_name, mask_typed
@@ -47,12 +47,13 @@ from .tools import Toolbox, record_roster_decision
 MODEL = "deepseek-flash"
 MODEL_LABEL = "DeepSeek V4.1 Flash"
 WRITE_TOOL = "record_roster_decision"
+MAX_STEPS = 8       # tool rounds for one question; on the last one the model has to answer
 KEEP = 500          # chats kept before an unused one makes room
-STARTERS = ("How did Eastside do yesterday?", "Who's behind pace this week?",
+STARTERS = ("How did Eastside do yesterday?", "What are people saying at the doors?", "Who's behind pace this week?",
             "Is anyone walking with us who isn't on the roster?",
             "Where do new canvassers get an account?", "Merge Tess2 into Tess")
 # With real data the suggestions name one of the program's own offices and nobody made up.
-REAL_STARTERS = ("How did {office} do yesterday?", *STARTERS[1:4])
+REAL_STARTERS = ("How did {office} do yesterday?", *STARTERS[1:-1])
 ACCOUNT_WORDS = ("On their office's account page. The organizer types their name, and the account goes on your roster with "
                  "that office. From then on, their doors in your target precincts count, for the office that has the precinct.")
 EXTRA = """The organizer you're talking with works for {program}; use that program unless they name another.
@@ -346,8 +347,11 @@ class Chat:
         counts: list[tuple[dict[str, Any], dict[str, Any]]] = []       # each count's arguments and result
         async with Client(self.mcp) as client:
             tools = await mcp_tools(client)
-            for _ in range(8):
-                reply = await model.chat(s.messages, tools)
+            for step in range(1, MAX_STEPS + 1):
+                last = step == MAX_STEPS
+                reply = await next_step(model, s.messages, tools, last)
+                if last and not reply["content"]:
+                    break
                 if not reply["tool_calls"]:
                     final = {"role": "assistant", "content": reply["content"]}
                     if reply.get("reasoning_content") is not None:
@@ -781,6 +785,9 @@ class ScriptedChat:
         if (m := re.search(r"doors did ([a-z]+(?: [a-z]+)?) knock", t)) and self._uid(m.group(1).split()[0]):
             return [("program_results", {"start_date": (now - timedelta(days=1)).isoformat(), "program": program,
                                          "person": m.group(1)})]
+        if "saying at the doors" in t:
+            return [("survey_results", {"start_date": (now - timedelta(days=20)).isoformat(), "end_date": now.isoformat(),
+                                       "program": program})]
         if "yesterday" in t or "how did" in t:
             office = next((o for o in self.offices if o.lower() in t), None)
             return [("program_results", {"start_date": (now - timedelta(days=1)).isoformat(), "program": program,
@@ -802,7 +809,7 @@ class ScriptedChat:
             return [("find_accounts", {"program": program, "name": m.group(1)})]
         return []
 
-    async def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
+    async def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], answer_now: bool = False) -> dict[str, Any]:
         last_user = max(i for i, m in enumerate(messages) if m["role"] == "user")
         q = messages[last_user]["content"]
         program = re.search(r"works for (.+?);", messages[0]["content"]).group(1)
@@ -845,9 +852,11 @@ class ScriptedChat:
             text = s["say_first"]
             if offer:
                 text += f"\n\nYour accounts look like they use the prefix {offer['prefix']}. Want me to pick those?"
+        elif stop := data.get("not_loaded") or data.get("can_not_say"):
+            text = stop["say_first"] + (f" The reason: {stop['why'].rstrip('.')}." if stop.get("why") else "")
         elif name == "program_results":
             text = "\n\n".join([*([data["say_first"]] if data.get("say_first") else []), *data["answer_lines"]])
-        elif name == "canvasser_pace":
+        elif name in ("canvasser_pace", "survey_results"):
             text = "\n".join(data["answer_lines"])
         elif name == "accounts_to_review":
             text = " ".join(data["answer_lines"])

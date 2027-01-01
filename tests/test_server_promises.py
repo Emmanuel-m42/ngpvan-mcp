@@ -20,7 +20,7 @@ import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from ngpvan_mcp import cli, export, keycheck
+from ngpvan_mcp import answer_tools, cli, export, keycheck
 from ngpvan_mcp import tools as t
 from ngpvan_mcp.audit import AuditLog
 from ngpvan_mcp.client import VanClient
@@ -50,8 +50,13 @@ READS = {
     "accounts_to_review": NS,
     "find_accounts": NS | {"not_on_roster": True},
     "account_card": NS | {"van_user_id": DANA},
+    "survey_results": WEEK | NS,
+    "activist_codes_applied": WEEK | NS,
+    "conversations_without_answers": WEEK | NS,
+    "compare_canvassers": WEEK | NS,
 }
-RESULTS = ("program_results", "goal_progress", "canvasser_pace")
+RESULTS = ("program_results", "goal_progress", "canvasser_pace", "survey_results", "activist_codes_applied",
+           "conversations_without_answers", "compare_canvassers")
 
 
 @pytest.fixture
@@ -274,7 +279,7 @@ async def test_every_result_is_scrubbed_capped_and_logged(serve, monkeypatch, au
         return {"rows": [{"n": n, "vanId": 100101000, "latitude": 41.5} for n in range(500)],
                 "note": "write to voter@example.org or call 970-555-0188"}
 
-    monkeypatch.setattr(t, tool, careless)
+    monkeypatch.setattr(t if hasattr(t, tool) else answer_tools, tool, careless)
     async with Client(serve(config=ON)[0]) as c:
         got = await _text(c, tool, OURS if tool == WRITE else READS[tool])
     assert not re.search("100101000|latitude|voter@|555-0188", got)
@@ -372,10 +377,14 @@ def test_one_pull_fills_the_database_and_status_shows_it(pull, capsys, cmd):
     assert said["rows"] == s.one("SELECT count(*) AS n FROM contacts")["n"] > 1000
     s.close()
     assert {r.url.path for r in van.requests if r.method != "GET"} == {"/v4/changedEntityExportJobs"}
-    assert len(van.jobs) == 1 and pull.clients[0]._http.is_closed
+    # One job for the knocks, then one each for survey answers and codes.
+    assert [j["_resource"] for j in van.jobs.values()] == ["ContactHistory", "ContactsSurveyResponses", "ContactsActivistCodes"]
+    assert pull.clients[0]._http.is_closed
     assert pull("status") == 0
-    (row,) = json.loads(capsys.readouterr().out)
-    assert row["status"] == "ok" and row["rows"] == said["rows"]
+    row, codes, answers = json.loads(capsys.readouterr().out)
+    assert row["status"] == "ok" and row["rows"] == said["rows"] and "resource" not in row
+    assert [(x["resource"], x["status"], x["rows"]) for x in (answers, codes)] == [
+        (r, "ok", said["survey_and_codes"][r]["rows"]) for r in ("ContactsSurveyResponses", "ContactsActivistCodes")]
 
 
 def test_a_failed_export_exits_1_and_status_says_why(pull, capsys):

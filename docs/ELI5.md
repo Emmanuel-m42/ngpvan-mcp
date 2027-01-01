@@ -67,6 +67,26 @@ Most of what's left in a shared committee is other people's work, so the system 
 at the same hours, on 4 days. The system shows that and asks. Dana's doors don't count until someone says
 yes. It says "probably Eastside" and why, never that Dana is in Eastside.
 
+## What people said
+
+A door is more than a knock. The canvasser asks questions and saves the answers: who the voter supports, what matters
+most to them, whether they want a yard sign. The system loads those too, and counts them the same way: the account
+says whose they are, and the precinct says which office.
+
+> Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220).
+
+Every percentage says how many people it's out of, because each question goes to different people. Only supporters
+are asked about a yard sign, so "33% said yes" means 33% of the supporters who answered, not of everyone.
+
+**Activist codes** are check boxes, like "Ride to vote" or "Renter". One person can have three, so 1,620 codes is 686
+people. The system always says which one it's counting.
+
+It can also show whose answers look different. Priya has 97% support in an office where everyone else has 55%. The system says
+"something to look at", never why. And it can show who has conversations with no answers saved.
+
+If an answer doesn't show who saved it, and doesn't go with a knock that would say, it's in nobody's count, and the system says
+how many of those there are. The made up canvassers' script is in [demo-script.md](demo-script.md).
+
 ## The log
 
 Every one of those answers goes in the Decisions page: who decided, when, why, and the numbers before and
@@ -87,15 +107,15 @@ flowchart LR
     A <--> O[Organizer]
 ```
 
-- **The puller** asks VAN for every knock that changed since last time (VAN's Changed Entity
-  Export), waits for the file, and loads it into a small local database. It also looks up each
+- **The puller** asks VAN for every knock, survey answer and activist code that changed since last time (VAN's Changed Entity
+  Export), waits for the files, and loads them into a small local database. It also looks up each
   person's precinct, once, and keeps nothing else about them. It runs on a timer, so nobody waits on VAN
   while asking a question.
 - **The review page** is a simple local web page with three parts: Chat, Roster (accounts, import
   and decisions) and Results, which opens with
   whatever needs an answer. Roster and Results have a tab for each office, so an organizer can look at just theirs. Every change is previewed first ("Preview: nothing is saved yet").
 - **The server** answers from the database through a handful of tools: results by office, person
-  or day; goal progress; who's behind pace; the roster; who to ask about; and looking up an account by name.
+  or day; goal progress; who's behind pace; the roster; who to ask about; looking up an account by name; and what people said at the doors.
 - **The assistant** picks the tool, reads the answer, and tells the organizer, including what the
   number covers and anything a person should answer.
 
@@ -115,5 +135,6 @@ fake account carries a label saying whose it really is. The tests check that not
 account is on the record or a person said yes, that a wrong script, walk type or list name changes no total,
 that the only people asked about are Northstar's own (never the other vendor's), that each door counts for one office
 at most, and that adding a precinct to the tracker brings its past doors in. The data was made up to fit this setup, so this shows the
-rules working as designed, not how well they would do in a real committee. The eval asks a model 34
-organizer questions and scores each answer against totals added up from those labels.
+rules working as designed, not how well they would do in a real committee. The eval asks a model 72 organizer
+questions, three times each, and scores every answer against totals added up from those labels. 38 of the questions are
+about survey answers and codes. DeepSeek V4.1 Flash, a small and cheap model, got 214 of the 216 answers right.

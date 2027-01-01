@@ -84,7 +84,9 @@ async def test_every_tool_that_names_people_says_how_to_refer_to_them(tb, progra
     async with Client(build_server(Config(audit_log=None), tb.store, programs, AuditLog(None))) as client:
         for name, args in {"program_results": {"start_date": DAY}, "roster": {}, "find_accounts": {"name": "Lena"},
                            "accounts_to_review": {}, "account_card": {"van_user_id": LENA}, "canvasser_pace": {"start_date": DAY},
-                           "goal_progress": {"start_date": DAY}}.items():
+                           "goal_progress": {"start_date": DAY}, "survey_results": {"start_date": DAY},
+                           "activist_codes_applied": {"start_date": DAY}, "conversations_without_answers": {"start_date": DAY},
+                           "compare_canvassers": {"start_date": DAY}}.items():
             assert name in NAMES_PEOPLE
             got = json.loads((await client.call_tool(name, args | {"program": rb.NS})).content[0].text)
             assert next(iter(got.items())) == ("how_to_refer_to_people", THEY)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
+from typing import Any
 
 _TAG = re.compile(r"^[A-Za-z]{2,4}_")
 _PARENS = re.compile(r"\([^)]*\)")
@@ -19,6 +20,29 @@ _PARENS = re.compile(r"\([^)]*\)")
 def plural(n: int, word: str, many: str | None = None) -> str:
     """'1 account', '14 accounts': a count with its word, never 'account(s)'."""
     return f"{n:,} {word if n == 1 else many or word + 's'}"
+
+
+def whom(g: dict[str, Any]) -> str:
+    """A canvasser and their office. Where the precinct alone says whose a door is, a canvasser has no office of their own."""
+    who = g["person"] or f"person {g['person_id']}"
+    return f"{who}, {g['office']}" if g["office"] else who
+
+
+_NUMBER = re.compile(r"^\d+\s*[-.:)]\s+(?=[^\d\s])")     # not the first half of a range: "18 - 34" keeps its 18
+
+
+def plain(name: str) -> str:
+    """An answer's name without the number VAN puts in front of it: "1 - Strong support" is Strong support."""
+    return _NUMBER.sub("", name.strip()) or name.strip()
+
+
+def same_key(text: Any) -> str:
+    return " ".join(plain(str(text)).lower().replace("’", "'").rstrip("?.!").split())
+
+
+def same(a: Any, b: Any) -> bool:
+    """One name written two ways: capitals, spaces, the question mark and VAN's number aside."""
+    return same_key(a) == same_key(b)
 
 
 Namer = Callable[[str | None, str | None], str | None]

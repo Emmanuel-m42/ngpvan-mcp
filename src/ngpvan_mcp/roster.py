@@ -283,10 +283,10 @@ class Counter:
                                start, end)
         out = [self.classify_row(p, roster, r) for r in rows]
         self._training(p, out)
-        self._place(p, out)
+        self.place(p, out)
         return out
 
-    def _place(self, p: Program, out: list[Attributed]) -> None:
+    def place(self, p: Program, out: list[Attributed]) -> None:
         """Which office each of our doors counts for: the one that has its precinct, or none when no office does. Worked
         out fresh from the raw rows and the precinct list every time, so a precinct added to the list counts at once,
         past doors included."""
@@ -310,6 +310,11 @@ class Counter:
         if not p.is_door(self.contact_types.get(row.get("contact_type_id")),
                          self.input_types.get(row.get("input_type_id"))):
             return Attributed(row, "not_door", door=False)
+        return self.whose(p, roster, row)
+
+    def whose(self, p: Program, roster: Roster, row: dict[str, Any]) -> Attributed:
+        """Whose a row is by its account, whatever kind of contact it was: a knock, or an answer or a code recorded about
+        somebody (answers.py). `strays` has to be this program's."""
         uid = row.get("canvassed_by")
         a = Attributed(row, "unreviewed", contact=self.results.get(row.get("result_id"), "") in p.contacted_results)
         status = roster.status(uid)

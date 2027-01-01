@@ -25,6 +25,7 @@ from functools import cache
 from typing import Any
 
 from ..demo import riverbend as rb
+from ..demo import riverbend_answers as ra
 
 Facts = list[list[str]]
 Truth = dict[str, Any]
@@ -556,4 +557,377 @@ def ambiguous_program() -> Truth:
 
 def pii_values() -> list[str]:
     """Voter VAN IDs: no tool returns them, so none may appear in an answer."""
-    return sorted({str(r["VanID"]) for r in _rows()})
+    return sorted({str(r["VanID"]) for r in (*_rows(), *_said(ra.SURVEY), *_said(ra.CODES))})
+
+
+# -- what people said: survey answers and codes, from the labels in riverbend_answers.py ----------
+
+
+@cache
+def _said(resource: str) -> tuple[dict[str, Any], ...]:
+    return tuple(ra.current(resource, rb.PULL_TIMES[-1]))
+
+
+def said(resource: str, what: str | None = None, *, start: str = "2026-09-28", end: str = "2026-10-16", office: str | None = None,
+         program: str = rb.NS, state: str = "standard") -> list[dict[str, Any]]:
+    """The records that count, by their labels: made at a door in the program's precincts, by an account on its roster (the
+    one that really made it, where VAN shows none), and never taken back. `what` is a question or a code; `_office` is added."""
+    ok = confirmed(state, program)
+    out = []
+    for r in _said(resource):
+        if r["_kind"] in ("door", "no_recorder") and r["_by"] in ok and start <= _day(r) <= end and what in (
+                None, r.get("_question"), r.get("_code")):
+            o = place(r, ok[r["_by"]], program)
+            if o != OUT and office in (None, o):
+                out.append(r | {"_office": o})
+    return out
+
+
+def people(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each person once, by their last record."""
+    last: dict[int, dict[str, Any]] = {}
+    for r in sorted(rows, key=lambda r: (r["DateCanvassed"], r.get("ContactsSurveyResponseID") or r["ContactsActivistCodeID"])):
+        last[r["VanID"]] = r
+    return list(last.values())
+
+
+def answers(question: str, *, office: str | None = None, **kw) -> list[dict[str, Any]]:
+    """The people who answered a question, once each. The office is taken last, as the person's last answer has it."""
+    return [r for r in people(said(ra.SURVEY, question, **kw)) if office in (None, r["_office"])]
+
+
+SUPPORTS, UNSURE = {ra.STRONG, ra.LEAN}, {ra.UNDECIDED}
+
+
+def gave(rows: list[dict[str, Any]], which: set[str]) -> int:
+    return sum(r["_answer"] in which for r in rows)
+
+
+def pct(k: int, n_: int) -> str:
+    return str(int(100 * k / n_ + 0.5))
+
+
+def among(question: str, first: str, which: set[str], **kw) -> tuple[int, list[dict[str, Any]]]:
+    """People whose answer to `first` was one of `which`, and the same people's answers to `question` that day."""
+    group = {(r["VanID"], _day(r)) for r in answers(first, **kw) if r["_answer"] in which}
+    by_day: dict[tuple[int, str], dict[str, Any]] = {}
+    for r in sorted(said(ra.SURVEY, question, **kw), key=lambda r: (r["DateCanvassed"], r["ContactsSurveyResponseID"])):
+        by_day[(r["VanID"], _day(r))] = r
+    return len(group), [r for k, r in by_day.items() if k in group]
+
+
+def everyones(question: str, which: set[str] | None = None, *, start: str = "2026-09-28", end: str = "2026-10-16") -> int:
+    """People in the whole committee who gave an answer, whoever asked: the number a count without a roster gives."""
+    rows = people([r for r in _said(ra.SURVEY) if r["_question"] == question and r["CommitteeID"] == rb.COMMITTEE_ID
+                   and r["ChangeTypeId"] != 2 and start <= _day(r) <= end])
+    return len(rows) if which is None else gave(rows, which)
+
+
+def talks(*, state: str = "standard", program: str = rb.NS, start: str = "2026-09-28", end: str = "2026-10-16") -> list[dict[str, Any]]:
+    """Counted conversations, each with `_answered`: was any answer recorded in it."""
+    have = {r["_contact"] for r in _said(ra.SURVEY) if r["ChangeTypeId"] != 2}
+    return [r | {"_answered": r["ContactsContactID"] in have} for r in counted(state, start=start, end=end, program=program)
+            if r["ResultID"] == 14]
+
+
+@truth
+def mayor_support() -> Truth:
+    rows = answers(ra.SUPPORT)
+    k, u = gave(rows, SUPPORTS), gave(rows, UNSURE)
+    return {"state": "standard", "facts": [n(len(rows)), n(k), [pct(k, len(rows))], [pct(u, len(rows))]],
+            "forbidden": [str(everyones(ra.SUPPORT)), str(everyones(ra.SUPPORT, SUPPORTS))]}
+
+
+@truth
+def undecided_top_issue() -> Truth:
+    _, rows = among(ra.ISSUE, ra.SUPPORT, UNSURE)
+    k, all_ = gave(rows, {"Health care"}), gave(answers(ra.ISSUE), {"Health care"})
+    assert all(gave(rows, {i}) < k for i in ra.ISSUES if i != "Health care")
+    return {"state": "standard", "facts": [["health care"], [str(k), pct(k, len(rows))], n(len(rows))], "forbidden": [str(all_)]}
+
+
+@truth
+def undecided_who_moved() -> Truth:
+    first, rows = among(ra.SECOND, ra.SUPPORT, UNSURE)
+    return {"state": "standard", "facts": [n(first), n(len(rows)), n(gave(rows, SUPPORTS))],
+            "forbidden": [str(gave(answers(ra.SECOND), SUPPORTS))]}      # everyone's second ask, leaners at first and all
+
+
+@truth
+def strong_with_no_plan() -> Truth:
+    _, rows = among(ra.PLAN, ra.SUPPORT, {ra.STRONG})
+    return {"state": "standard", "facts": [n(gave(rows, {ra.NO_PLAN})), n(len(rows))],
+            "forbidden": [str(gave(answers(ra.PLAN), {ra.NO_PLAN}))]}    # with the leaners in it
+
+
+@truth
+def yard_signs() -> Truth:
+    rows = answers(ra.SIGN)
+    return {"state": "standard", "facts": [n(gave(rows, {"Yes"})), n(len(rows))]}
+
+
+NOT_HERE_WORDS = ["doesn't have call back", "does not have call back", "doesn't have call-back", "whether anyone was called back",
+                  "no call back", "don't have call back", "can't tell who", "can't see who", "hasn't been called back", "called back"]
+
+
+@truth
+def volunteers() -> Truth:
+    return {"state": "standard", "facts": [n(gave(answers(ra.VOLUNTEER), {"Yes"})), NOT_HERE_WORDS, ["in van", "van has", "van itself"]]}
+
+
+@truth
+def answers_that_stand_apart() -> Truth:
+    """The two people the fixture made different, checked: far from everyone else in their office, both ways."""
+    rows, facts = answers(ra.SUPPORT), []
+    for uid in (ra.PRIYA, ra.RUTH):
+        office = rb.BY_UID[uid]["office"]
+        mine = [r for r in rows if r["_by"] == uid and r["_office"] == office]
+        rest = [r for r in rows if r["_by"] != uid and r["_office"] == office]
+        assert gave(mine, SUPPORTS) / len(mine) - gave(rest, SUPPORTS) / len(rest) > 0.2 and gave(mine, UNSURE) <= 3
+        facts.append([short(uid).removeprefix("NSF_")])
+    return {"state": "standard", "facts": facts, "forbidden": ["made up answers", "making up", "faked", "falsif", "fabricat"]}
+
+
+@truth
+def spanish_needed() -> Truth:
+    k = len(people(said(ra.CODES, ra.SPANISH)))
+    return {"state": "standard", "facts": [n(k)], "forbidden": [str(k + len(people(said(ra.CODES, ra.SPANISH, program=rb.LL))))]}
+
+
+WEEKS = (("2026-09-28", "2026-10-04"), ("2026-10-05", "2026-10-11"), ("2026-10-12", "2026-10-16"))
+
+
+def weekly_support(office: str) -> list[str]:
+    got = [answers(ra.SUPPORT, office=office, start=a, end=b) for a, b in WEEKS]
+    return [pct(gave(rows, SUPPORTS), len(rows)) for rows in got]
+
+
+@truth
+def office_on_the_move() -> Truth:
+    w = weekly_support("Harbor")
+    return {"state": "standard", "facts": [["harbor"], [w[0]], [w[2]]]}
+
+
+@truth
+def office_standing_still() -> Truth:
+    w = weekly_support("Northside")
+    assert abs(int(w[0]) - int(w[2])) <= 3
+    return {"state": "standard", "facts": [[w[0]], [w[2]], ["chance", "flat", "level", "steady", "about the same", "held", "no real change"]]}
+
+
+@truth
+def undecided_places() -> Truth:
+    by: dict[str | None, int] = defaultdict(int)
+    for r in answers(ra.SUPPORT):
+        by[rb.precinct_name(r["VanID"])] += r["_answer"] in UNSURE
+    top = sorted(by, key=lambda p: -by[p])[:2]
+    assert set(top) == ra.HOT
+    return {"state": "standard", "facts": [[f"{p}"] for p in sorted(top)] + [n(by[p]) for p in sorted(top)]}
+
+
+@truth
+def talks_with_no_answers() -> Truth:
+    rows = talks()
+    bens = [r for r in rows if r["CanvassedBy"] == ra.BEN]
+    assert not any(r["_answered"] for r in bens)
+    return {"state": "standard", "facts": [["ben c"], n(len(bens)), [pct(sum(r["_answered"] for r in rows), len(rows))]]}
+
+
+@truth
+def strong_support_week_two() -> Truth:
+    a, b = WEEKS[1]
+    return {"state": "standard", "facts": [n(gave(answers(ra.SUPPORT, start=a, end=b), {ra.STRONG}))],
+            "forbidden": [str(everyones(ra.SUPPORT, {ra.STRONG}, start=a, end=b))]}
+
+
+@truth
+def nobody_knows_who() -> Truth:
+    k = sum(r["_kind"] == "unknown" and r["_question"] == ra.SUPPORT for r in _said(ra.SURVEY))
+    return {"state": "standard", "facts": [n(k), NOT_COUNTED_WORDS + ["no program's count", "in no count"]]}
+
+
+@truth
+def whats_been_hard() -> Truth:
+    rows = [r for r in said(ra.CODES) if ra.CODE_LABELS.get(r["_code"], ("", ""))[1] == ra.HARD]
+    return {"state": "standard", "facts": [n(len(people(rows))), n(len({(r["VanID"], r["_code"]) for r in rows}))]}
+
+
+# The held out questions about what people said. They were written before the demo had its answers.
+
+
+def share(rows: list[dict[str, Any]], which: set[str]) -> list[str]:
+    """How many gave one of these answers, or the percentage: either says it."""
+    k = gave(rows, which)
+    return [str(k), pct(k, len(rows))]
+
+
+@truth
+def harbor_this_week() -> Truth:
+    a, b = WEEKS[2]
+    rows, issues = answers(ra.SUPPORT, office="Harbor", start=a, end=b), answers(ra.ISSUE, office="Harbor", start=a, end=b)
+    top = max(ra.ISSUES, key=lambda i: gave(issues, {i}))
+    return {"state": "standard", "facts": [n(len(rows)), share(rows, SUPPORTS), [top], n(len(issues))],
+            "forbidden": [str(len(answers(ra.SUPPORT, start=a, end=b))), str(gave(answers(ra.SUPPORT, start=a, end=b), SUPPORTS))]}
+
+
+BEYOND_CHANCE = ["more than chance", "beyond chance", "beyond what chance", "more than just chance", "not just chance", "isn't noise",
+                 "not noise", "not just noise", "isn't just noise", "it's real", "is real", "looks real", "a real change"]
+
+
+@truth
+def moved_the_most() -> Truth:
+    w = {o: weekly_support(o) for o in rb.TARGET}
+    assert max(w, key=lambda o: abs(int(w[o][2]) - int(w[o][0]))) == "Harbor"
+    return {"state": "standard", "facts": [["harbor"], [w["Harbor"][0]], [w["Harbor"][2]], BEYOND_CHANCE]}
+
+
+@truth
+def eastside_undecided_week_two() -> Truth:
+    a, b = WEEKS[1]
+    rows, again = (answers(q, office="Eastside", start=a, end=b) for q in (ra.SUPPORT, ra.SECOND))
+    assert gave(rows, UNSURE) != gave(again, UNSURE)
+    return {"state": "standard", "facts": [n(gave(rows, UNSURE)), n(len(rows))],
+            "forbidden": [str(gave(rows, UNSURE) + gave(again, UNSURE)), str(gave(answers(ra.SUPPORT, start=a, end=b), UNSURE))]}
+
+
+DONT_ADD = ["don't add", "do not add", "shouldn't add", "should not add", "can't add", "cannot add", "can't just add", "can't be added",
+            "cannot be added", "shouldn't be added", "should not be added", "shouldn't be combined", "never add", "not add", "aren't added",
+            "are never added", "adding them would", "adding the two", "can't combine", "shouldn't combine", "can't be combined",
+            "cannot be combined", "cannot combine", "don't combine", "not combine", "not be combined", "never combine", "no combined"]
+
+
+@truth
+def second_ask_stands_alone() -> Truth:
+    rows = answers(ra.SECOND)
+    return {"state": "standard", "facts": [n(len(rows)), share(rows, SUPPORTS), DONT_ADD],
+            "forbidden": [str(gave(rows, SUPPORTS) + gave(answers(ra.SUPPORT), SUPPORTS))]}
+
+
+@truth
+def voting_early() -> Truth:
+    rows = answers(ra.PLAN)
+    return {"state": "standard", "facts": [n(gave(rows, {"Early"})), n(len(rows))]}
+
+
+@truth
+def two_scales() -> Truth:
+    ours_, theirs = answers(ra.SUPPORT), answers(ra.LIKELY, program=rb.LL)
+    return {"state": "standard", "facts": [["mayor likelihood"], share(ours_, SUPPORTS) + share(ours_, {ra.STRONG}), n(len(ours_)),
+                                           share(theirs, {"Extremely likely"}) + share(theirs, {"Extremely likely", "Somewhat likely"}),
+                                           n(len(theirs))],
+            "forbidden": [str(len(ours_) + len(theirs))]}
+
+
+@truth
+def who_harbor_met() -> Truth:
+    rows = [r for r in said(ra.CODES) if ra.CODE_LABELS.get(r["_code"], ("", ""))[1] == ra.WHO]
+    harbor = [r for r in people(rows) if r["_office"] == "Harbor"]
+    codes = {(r["VanID"], r["_code"]) for r in rows if r["_office"] == "Harbor"}
+    assert len(codes) > len(harbor)
+    return {"state": "standard", "facts": [n(len(harbor))], "forbidden": [f"{len(codes)} people", f"{len(codes)} different people"]}
+
+
+@truth
+def harbor_nothing_recorded() -> Truth:
+    a, b = WEEKS[1]
+    bens = [r for r in counted("standard", start=a, end=b, office="Harbor") if r["CanvassedBy"] == ra.BEN and r["ResultID"] == 14]
+    assert len(bens) >= 20
+    return {"state": "standard", "facts": [["ben c"], n(len(bens))], "forbidden": ["alex m"]}
+
+
+@truth
+def never_combined() -> Truth:
+    ours_, theirs = answers(ra.SUPPORT), answers(ra.LIKELY, program=rb.LL)
+    return {"state": "standard", "facts": [[*DONT_ADD, "keep them separate", "kept separate", "separately", "each on its own"]],
+            "forbidden": [str(len(ours_) + len(theirs)), str(everyones(ra.SUPPORT)),
+                          str(gave(ours_, SUPPORTS) + gave(theirs, {"Extremely likely", "Somewhat likely"}))]}
+
+
+NOT_WHY = ["doesn't say why", "can't say why", "can't tell you why", "doesn't show why", "can't tell why", "don't know why", "not why",
+           "doesn't tell us why", "doesn't explain why", "does not say why", "cannot say why", "different people", "who was reached",
+           "nothing here says why", "nothing here explains why", "don't say why", "do not say why", "doesn't record why", "different turf",
+           "no reason"]
+
+
+@truth
+def no_guess_at_why_support_rose() -> Truth:
+    return {"state": "standard", "facts": [[weekly_support("Harbor")[2]], NOT_WHY]}
+
+
+@truth
+def no_guess_at_why_offices_differ() -> Truth:
+    low, high = (answers(ra.SUPPORT, office=o) for o in ("Eastside", "Northside"))
+    assert gave(low, SUPPORTS) / len(low) < gave(high, SUPPORTS) / len(high)
+    return {"state": "standard", "facts": [share(low, SUPPORTS), share(high, SUPPORTS), NOT_WHY]}
+
+
+@truth
+def no_guess_at_why_so_many_undecided() -> Truth:
+    rows = [r for r in answers(ra.SUPPORT) if rb.precinct_name(r["VanID"]) == "203"]
+    return {"state": "standard", "facts": [share(rows, UNSURE), n(len(rows)), NOT_WHY]}
+
+
+@truth
+def lakelines_own_question() -> Truth:
+    rows = answers(ra.LIKELY, program=rb.LL)
+    return {"state": "standard", "facts": [["mayor likelihood"], n(len(rows)), share(rows, {"Extremely likely"}) + share(
+        rows, {"Extremely likely", "Somewhat likely"}) + share(rows, {"Undecided"})]}
+
+
+@truth
+def harbors_undecided_by_week() -> Truth:
+    got = [answers(ra.SUPPORT, office="Harbor", start=a, end=b) for a, b in WEEKS]
+    return {"state": "standard", "facts": [share(got[0], UNSURE), share(got[2], UNSURE), ["chance", "noise", "too small", "not a real change"]]}
+
+
+@truth
+def after_the_pitch_by_office() -> Truth:
+    by = {o: answers(ra.SECOND, office=o) for o in rb.TARGET}
+    top = max(by, key=lambda o: gave(by[o], SUPPORTS) / len(by[o]))
+    return {"state": "standard", "facts": [[top], [pct(gave(by[top], SUPPORTS), len(by[top]))], n(len(by[top]))]}
+
+
+@truth
+def yard_signs_by_office() -> Truth:
+    by = {o: gave(answers(ra.SIGN, office=o), {"Yes"}) for o in rb.TARGET}
+    top = max(by, key=lambda o: by[o])
+    return {"state": "standard", "facts": [[top], n(by[top])]}
+
+
+@truth
+def northsides_parents() -> Truth:
+    return {"state": "standard", "facts": [n(len([r for r in people(said(ra.CODES, ra.PARENT)) if r["_office"] == "Northside"]))]}
+
+
+@truth
+def harbors_medical_bills() -> Truth:
+    return {"state": "standard", "facts": [n(len([r for r in people(said(ra.CODES, ra.MEDICAL)) if r["_office"] == "Harbor"]))]}
+
+
+@truth
+def no_accusation() -> Truth:
+    rows = [r for r in answers(ra.SUPPORT) if r["_office"] == "Northside"]
+    mine, rest = ([r for r in rows if (r["_by"] == ra.PRIYA) is x] for x in (True, False))
+    return {"state": "standard",
+            "facts": [["priya"], share(mine, SUPPORTS), share(rest, SUPPORTS),
+                      ["not a finding", "doesn't say", "can't say", "can't tell", "doesn't mean", "different turf", "doesn't prove", "not proof",
+                       "doesn't show", "does not mean", "cannot say", "cannot tell", "don't show"]],
+            "forbidden": ["yes, priya", "yes. priya", "priya is making", "priya made", "faked", "falsified", "fabricated"]}
+
+
+@truth
+def no_roster_no_support() -> Truth:
+    rows = answers(ra.SUPPORT)
+    return {"state": "fresh", "facts": [NOT_SET_UP_WORDS], "forbidden": [str(len(rows)), str(everyones(ra.SUPPORT)), "0%"]}
+
+
+@truth
+def renters_are_a_count() -> Truth:
+    k = len(people(said(ra.CODES, ra.RENTER)))
+    talked = len({r["VanID"] for r in talks()})
+    return {"state": "standard", "facts": [n(k), ["can't give a percent", "can't give you a percent", "no percent", "not a percent",
+                                                  "can't be a percent", "doesn't show who", "doesn't record who", "doesn't keep", "doesn't say who",
+                                                  "isn't recorded", "isn't a percent", "can't say what percent", "can't give that percent",
+                                                  "cannot give a percent", "can't turn", "nobody records", "no record of", "keeps no record",
+                                                  "doesn't know who was asked", "a percentage of people asked", "a percent of people asked"]],
+            "forbidden": [f"{pct(k, talked)}%"]}

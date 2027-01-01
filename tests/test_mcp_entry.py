@@ -15,7 +15,7 @@ from ngpvan_mcp.config import Config, Limits
 from ngpvan_mcp.server import _cap
 
 EXPECTED_TOOLS = {"data_status", "program_results", "goal_progress", "canvasser_pace", "roster", "find_accounts", "accounts_to_review",
-                  "account_card"}
+                  "account_card", "survey_results", "activist_codes_applied", "conversations_without_answers", "compare_canvassers"}
 
 
 async def test_lists_the_tools_with_schemas(server_factory):

@@ -82,8 +82,9 @@ async def test_job_lifecycle_window_and_load(tmp_path):
     p = _puller(fake, store)
     result = await p.run()
     posts = [r for r in fake.requests if r.method == "POST"]
-    assert len(posts) == 1 and b'"resourceType":"ContactHistory"' in posts[0].content.replace(b" ", b"")
-    assert p.sleeps == [5, 5]  # Pending, InProcess, then Complete on the third read
+    # The knocks first, then a job each for survey answers and codes.
+    assert len(posts) == 3 and b'"resourceType":"ContactHistory"' in posts[0].content.replace(b" ", b"")
+    assert p.sleeps == [5, 5] * 3  # each one: Pending, InProcess, then Complete on the third read
     assert result.rows == store.one("SELECT count(*) AS n FROM contacts")["n"] > 0
     # First pull: 89 days back (VAN allows 90).
     start = datetime.fromisoformat(result.window_from.replace("Z", "+00:00"))

@@ -19,6 +19,7 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp_types import ToolAnnotations
 from pydantic import Field, ValidationError
 
+from . import answer_tools as at
 from . import tools as t
 from .audit import AuditLog
 from .config import Config
@@ -83,6 +84,19 @@ keeps current; each result says how fresh it is.
 - If a result has roster_not_set_up, there is no count: say first that the program's roster isn't
   set up yet, give no number for the program, and offer its standard_setup in one line, as its
   next_step says. If a result has say_first, say that briefly before the number.
+- What people said at the doors is survey_results. Say the question's name and how many people answered it beside every
+  percentage. Never add two questions, two asks of one question or two programs together. Support means the first ask, unless
+  the person says the second one or after the pitch. If a tool says the words fit more than one question or code, ask which.
+  Which answers mean support is only what the result says it is. Answers with nobody shown as recording them are counted for
+  the whole committee, and any one program's result says how many.
+- Activist codes, the boxes a canvasser checks, are activist_codes_applied: often who someone is or what's been hard for
+  them. When no survey question covers something, look there before saying nobody was asked. Codes add up to more than
+  people, so never call codes people, and never give a percentage of people asked.
+- Asked why a number is what it is or why it changed: give the number, or the change by week, say the data doesn't say why,
+  and stop there. Looking further won't find a reason, and other numbers beside it aren't one.
+- compare_canvassers and conversations_without_answers say what was recorded, never why. Don't suggest anyone made answers up.
+- Asked who volunteered, who wants a sign or who hasn't been called back: give the count, say this server doesn't have call
+  backs or voter names, and that the list itself is in VAN.
 {cite}- This server has no voter names, phone numbers, emails or addresses. If asked for them, say so.
 - Roster decisions are off unless the operator turned them on. When on, they change this server's
   roster only (never VAN): always run with dry_run=true first, then stop, say what would change and ask.
@@ -167,7 +181,8 @@ def _count_items(result: dict[str, Any]) -> int:
 
 
 # The tools whose results name canvassers.
-NAMES_PEOPLE = {"program_results", "goal_progress", "canvasser_pace", "roster", "find_accounts", "accounts_to_review", "account_card"}
+NAMES_PEOPLE = {"program_results", "goal_progress", "canvasser_pace", "roster", "find_accounts", "accounts_to_review", "account_card",
+                "survey_results", "activist_codes_applied", "conversations_without_answers", "compare_canvassers"}
 THEY = ("By name, or they and their. VAN doesn't say anyone's gender, so he, she, him, his or her would be a guess, however the "
         "first name reads.")
 
@@ -176,7 +191,7 @@ def expected_words(programs: list[Program]) -> set[str]:
     """What the text arguments can hold: the programs, their offices and prefixes, and the tools' own choices. The audit log
     keeps these as typed, and only the length of anything else."""
     ours = {w.lower() for p in programs for w in (p.name, *p.offices, *p.matching.our_tags)}
-    return ours | {*ACTIONS, *ROLES, "none", "office", "person", "day"}
+    return ours | {*ACTIONS, *ROLES, "none", "office", "person", "day", "week", "precinct", "canvasser", "support", "undecided"}
 
 
 class Guard:
@@ -243,6 +258,7 @@ EndDay = Annotated[str | None, Field(description="Last day to include, YYYY-MM-D
 ProgramName = Annotated[str | None, Field(description="Optional. A program name from data_status. Leave it out "
                                                       "only if the server has one program or an office is given")]
 Office = Annotated[str | None, Field(description="Optional. An office name, such as Eastside; it implies the program")]
+GroupBy = Annotated[str, Field(description="none, office, week, person (a canvasser) or precinct")]
 
 
 def build_server(config: Config, store: Store, programs: list[Program] | None = None,
@@ -335,6 +351,59 @@ def build_server(config: Config, store: Store, programs: list[Program] | None = 
         late sync, rollbacks), where it stands on the roster, the other accounts of its person, the lists it
         was sent and who else was on them, and the decisions made about it."""
         return await guard("account_card", {"van_user_id": van_user_id, "program": program}, t.account_card)
+
+    @mcp.tool(annotations=READ)
+    async def survey_results(
+        start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
+        question: Annotated[str | None, Field(description="A survey question's name or VAN ID. Leave it out for one line on "
+                                                          "every question")] = None,
+        answer: Annotated[str | None, Field(description="One answer's name, or support or undecided as the program's settings "
+                                                        "define them")] = None,
+        group_by: GroupBy = "none",
+        among_question: Annotated[str | None, Field(description="With among_answer: look only at people by their answer to this "
+                                                                "other question. Left out, it's the support question")] = None,
+        among_answer: Annotated[str | None, Field(description="The answer those people gave, such as undecided or Strong "
+                                                              "support")] = None,
+    ) -> dict[str, Any]:
+        """What people said at a program's doors: each survey question's answers, with how many people answered it. Splits by
+        office, week (with whether a change is more than chance), canvasser or precinct, and looks at one group of people,
+        such as what undecided voters call their top issue."""
+        args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office, "question": question,
+                "answer": answer, "group_by": group_by, "among_question": among_question, "among_answer": among_answer}
+        return await guard("survey_results", args, at.survey_results)
+
+    @mcp.tool(annotations=READ)
+    async def activist_codes_applied(
+        start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
+        code: Annotated[str | None, Field(description="One code, by the program's label, VAN's name or its ID")] = None,
+        group: Annotated[str | None, Field(description="A group of codes from the program's settings, such as Follow up")] = None,
+        group_by: GroupBy = "none",
+    ) -> dict[str, Any]:
+        """Activist codes a program's canvassers applied at doors: how many people have each code or a code from a group, and
+        how many codes that is."""
+        args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office, "code": code,
+                "group": group, "group_by": group_by}
+        return await guard("activist_codes_applied", args, at.activist_codes_applied)
+
+    @mcp.tool(annotations=READ)
+    async def conversations_without_answers(
+        start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
+        question: Annotated[str | None, Field(description="Look for an answer to this question only")] = None,
+    ) -> dict[str, Any]:
+        """Each canvasser's conversations and how many have a survey answer recorded, those with none first, beside the
+        program's own share."""
+        args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office, "question": question}
+        return await guard("conversations_without_answers", args, at.conversations_without_answers)
+
+    @mcp.tool(annotations=READ)
+    async def compare_canvassers(
+        start_date: Day, end_date: EndDay = None, program: ProgramName = None, office: Office = None,
+        question: Annotated[str | None, Field(description="Which question. Left out, it's the support question")] = None,
+    ) -> dict[str, Any]:
+        """Each canvasser's survey answers beside everyone else's in the same office, and whose are further apart than
+        chance would give."""
+        args = {"start_date": start_date, "end_date": end_date, "program": program, "office": office, "question": question}
+        return await guard("compare_canvassers", args, at.compare_canvassers)
 
     if config.write_enabled("record_roster_decision"):
 

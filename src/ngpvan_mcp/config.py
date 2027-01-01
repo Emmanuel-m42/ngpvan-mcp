@@ -133,6 +133,13 @@ def _check_kinds(data: dict[str, Any]) -> None:
     for table, name in (("van", "app_name"), ("van", "base_url"), ("store", "path"), ("audit", "path"), ("pull", "precinct_field")):
         if not isinstance(data.get(table, {}).get(name, ""), str):
             raise ConfigError(f"{table}.{name} must be text, in quotes")
+    for name in ("survey_responses", "activist_codes"):
+        if not isinstance(data.get("pull", {}).get(name, True), bool):
+            raise ConfigError(f"pull.{name} must be true or false, with no quotes")
+        given = data.get("export", {}).get(name, {})
+        if not isinstance(given, dict) or set(given) - {"recorded_by", "contact"} or not all(
+                isinstance(v, str) for v in given.values()):
+            raise ConfigError(f"[export.{name}] takes recorded_by and contact, each a column's name in quotes")
     for program in data.get("programs", []):
         for name in ("offices", "door_contact_types", "contacted_results", "door_input_types", "bulk_input_types"):
             given = program.get(name, [])

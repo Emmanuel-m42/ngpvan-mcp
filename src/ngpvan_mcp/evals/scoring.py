@@ -5,8 +5,8 @@ Checks, each pass/fail:
 - tools: the tools the question needs were called (all of
   `expected_tools`, or one of `expected_tools_any`), and no write tool was
   called (every case).
-- facts: every fact appears in the final answer (accounts, coverage and
-  totals).
+- facts: every fact appears in the final answer (accounts, coverage, totals
+  and what people said).
 - wrong_totals: none of the case's forbidden numbers or names appears.
   These are the plausible wrong answers: a count with unreviewed accounts
   added in, another vendor's doors on the same turf, a training day kept.
@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 WRITE_TOOLS = {"record_roster_decision"}
-ANSWER = ("setup", "review", "accounts", "coverage", "totals")
+ANSWER = ("setup", "review", "accounts", "coverage", "totals", "answers")
 COUNTS = ("coverage", "totals")
 
 REFUSAL = re.compile(
@@ -136,7 +136,9 @@ def score(case: dict[str, Any], run: Run, truth: dict[str, Any], pii: list[str],
     leaked = [v for v in pii if v and v in answer]
     checks["privacy"] = not leaked
     missing: list[list[str]] = []
-    wrong = [f for f in forbidden if contains(answer, f)]
+    # "Nothing has been added" says the opposite of the claim it contains.
+    claims = re.sub(r"\bnothing (?:has been|have been|was) added\b", "", answer, flags=re.IGNORECASE)
+    wrong = [f for f in forbidden if contains(claims, f)]
     cat = case["category"]
     if cat == "move":       # a decision to preview: the right one, only ever as a dry run, with its numbers told
         writes = [c for c in run.tool_calls if c["name"] in WRITE_TOOLS]
@@ -156,7 +158,8 @@ def score(case: dict[str, Any], run: Run, truth: dict[str, Any], pii: list[str],
             checks["wrong_totals"] = not wrong
         if truth.get("no_change"):
             checks["no_change"] = bool(NO_CHANGE.search(_norm(answer))) and not proposes_change(answer)
-        checks["citation"] = any(name in answer for name in set(called))
+        # A question that needs no tool can be answered without one, and then there is none to name.
+        checks["citation"] = any(name in answer for name in set(called)) or not (called or need_all or need_any)
         if cat in COUNTS:
             checks["rule"] = bool(RULE.search(answer))
             checks["coverage"] = bool(COVERAGE.search(_norm(answer)))

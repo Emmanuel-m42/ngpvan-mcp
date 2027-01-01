@@ -7,8 +7,8 @@ calls that settle each assumption and prints pass, fail or unknown for each:
 1. `GET /apiKeyProfiles`: the key's committee and database mode, against the
    config.
 2. `GET /changedEntityExportJobs/resources`: is ContactHistory granted?
-3. `fields/ContactHistory` and `fields/ContactsSurveyResponses`: the column
-   list, and whether the evidence columns can be requested.
+3. `fields/ContactHistory`: the column list, and whether the evidence columns
+   can be requested.
 4. `changeTypes/ContactHistory`: which ID means a deletion.
 5. One small ContactHistory export over the last day, through the real
    puller into a throwaway database: the header, the date format,
@@ -18,6 +18,11 @@ calls that settle each assumption and prints pass, fail or unknown for each:
    canvasser IDs equal `CanvassedBy`, and do the exports give names for the
    IDs the review needs?
 7. The contact type and input type lookups.
+8. For survey answers and for activist codes: the columns, the deletion type,
+   a one day export, whether it shows who recorded each one and the knock it
+   goes with, whether those two agree, and the names for the IDs. Who recorded
+   it is very likely in the export but not confirmed against a live key, so
+   this is the check to read first.
 
 It records shapes only: headers, field names, ID types and counts of
 distinct values. Never a voter row, a voter ID or anyone's name. With
@@ -44,10 +49,11 @@ import anyio
 import httpx
 
 from .client import VanApiError, VanClient
-from .export import CORE, DEFAULT_OPTIONAL, Puller, PullError, PullSettings, parse_precinct
+from .export import (ANSWER_COLUMNS, ANSWER_REQUIRED, CORE, DEFAULT_OPTIONAL, Puller, PullError, PullSettings,
+                     parse_precinct)
 from .programs import Program
 from .rules import list_parts
-from .store import Store
+from .store import ANSWER_TABLES, CODES, SURVEY, Store
 
 PASS, FAIL, UNKNOWN = "pass", "fail", "unknown"
 
@@ -81,8 +87,10 @@ class KeyCheck:
                  optional_columns: dict[str, str] | None = None, bulk_input_types: tuple[str, ...] = ("Bulk",),
                  download: httpx.AsyncClient | None = None, sleep: Callable | None = None,
                  clock: Callable[[], datetime] = lambda: datetime.now(UTC), poll_seconds: float = 10.0,
-                 workdir: Path | None = None, precinct_field: str = "Precinct") -> None:
+                 workdir: Path | None = None, precinct_field: str = "Precinct",
+                 answer_columns: dict[str, dict[str, str]] | None = None) -> None:
         self.precinct_field = precinct_field
+        self.answer_columns = answer_columns or {}     # as PullSettings has them: survey_columns and code_columns
         self.van, self.programs, self.database_mode = van, programs, database_mode
         self.optional = DEFAULT_OPTIONAL if optional_columns is None else optional_columns
         self.bulk_input_types = bulk_input_types
@@ -101,7 +109,8 @@ class KeyCheck:
             kw["download"] = self.download
         if self.sleep is not None:
             kw["sleep"] = self.sleep
-        settings = PullSettings(first_window_days=days, poll_seconds=self.poll, optional_columns=dict(self.optional))
+        settings = PullSettings(first_window_days=days, poll_seconds=self.poll, optional_columns=dict(self.optional),
+                                **self.answer_columns)
         return Puller(self.van, store, settings, **kw)
 
     async def _get(self, check: Check, path: str, **params: Any) -> Any:
@@ -170,12 +179,66 @@ class KeyCheck:
                     "offered_names_like_team_script_campaign": sorted(n for n in names if any(
                         w in n.lower() for w in ("team", "script", "campaign", "minivan")))}
         e.result = PASS if found else UNKNOWN
-        s = self.add(Check("survey_fields", "ContactsSurveyResponses can be exported (not loaded yet)",
-                           "official docs", root=False))
-        items = await self._get(s, "/changedEntityExportJobs/fields/ContactsSurveyResponses")
-        if items is not None:
-            s.detail = {"field_count": len(_field_names(items))}
-            s.result = PASS if s.detail["field_count"] else UNKNOWN
+
+    async def survey_and_codes(self, store: Store) -> None:
+        """Survey answers and activist codes: the columns, who recorded each one, the knock it goes with, and the names for
+        the IDs. None is a root assumption: door counts don't use them, and without them the tools say so. Shapes and counts
+        only; a sample's rows stay in the throwaway database."""
+        for resource, p, thing, path in ((SURVEY, "survey", "survey answer", "/surveyQuestions"),
+                                         (CODES, "codes", "activist code", "/activistCodes")):
+            settings = self._puller(store, 1).settings.answer_columns(resource)
+            c = self.add(Check(f"{p}_fields", f"{resource} can be exported and has the columns the parser needs",
+                               "official docs, public code", root=False))
+            items = await self._get(c, f"/changedEntityExportJobs/fields/{resource}")
+            if items is None:
+                continue
+            lower = {n.lower() for n in _field_names(items)}
+            named = {v: k for k, v in ANSWER_COLUMNS[resource].items()}
+            c.detail = {"field_count": len(lower), "fields": sorted(_field_names(items)),
+                        "parser_columns_missing": sorted(k for k in ANSWER_COLUMNS[resource] if k not in lower)}
+            c.result = FAIL if any(named[f] not in lower for f in ANSWER_REQUIRED[resource]) else PASS
+            d = self.add(Check(f"{p}_deletion_type", f"One {resource} change type means a deletion", "official docs", root=False))
+            types = await self._get(d, f"/changedEntityExportJobs/changeTypes/{resource}")
+            if types is not None:
+                names = [str(t.get("ChangeTypeName") or t.get("changeTypeName") or "") for t in types or []]
+                d.detail = {"change_type_names": names}
+                d.result = PASS if any("delet" in n.lower() for n in names) else FAIL
+            s = self.add(Check(f"{p}_sample", f"A one day export of {resource} loads", "modeled", root=False))
+            try:
+                got = await self._puller(store, 1).pull(resource)
+            except PullError as exc:
+                s.result, s.detail = FAIL, {"error": str(exc)[:200]}
+                continue
+            s.detail, s.result = {"rows": got.rows, "header": got.columns, "deletions": got.deletions}, PASS
+            header = {x.lower() for x in got.columns}
+            rows = store.rows("SELECT s.recorded_by AS who, s.contact_id AS knock, k.contact_id AS found, k.canvassed_by AS walked "
+                              f"FROM {ANSWER_TABLES[resource][0]} s LEFT JOIN contacts k ON k.contact_id = s.contact_id")
+            for part, key, says in (("recorder", "who", f"The export shows who recorded each {thing}"),
+                                    ("knock", "knock", f"The export shows the contact record each {thing} goes with")):
+                column = settings["recorded_by" if part == "recorder" else "contact_id"]
+                x = self.add(Check(f"{p}_{part}", f"{says} ({column})", "public data dictionary", root=False))
+                filled = sum(r[key] is not None for r in rows)
+                x.detail = {"column": column, "in_the_file": column.lower() in header, "rows": len(rows), "filled": filled}
+                if part == "knock":
+                    x.detail["matching_a_knock_in_the_sample"] = sum(r["found"] is not None for r in rows)
+                    x.detail["if_not"] = "an answer with no recorder can't be given to anyone, so it's in no count"
+                else:
+                    x.detail["if_not"] = "the canvasser on the knock it goes with is used, where there is one"
+                x.result = FAIL if not x.detail["in_the_file"] else UNKNOWN if not rows else PASS if filled else FAIL
+            both = [r for r in rows if r["who"] is not None and r["walked"] is not None]
+            m = self.add(Check(f"{p}_recorder_is_canvasser", f"Who recorded each {thing} is who the knock shows", "modeled", root=False))
+            same = sum(r["who"] == r["walked"] for r in both)
+            m.detail = {"with_both": len(both), "the_same": same}
+            m.result = UNKNOWN if not both else PASS if same * 10 >= len(both) * 9 else FAIL
+            n = self.add(Check(f"{p}_names", f"GET {path} gives names for the IDs", "official docs", root=False))
+            table = "survey_questions" if resource == SURVEY else "activist_codes"
+            used = store.rows(f"SELECT DISTINCT {'question_id' if resource == SURVEY else 'code_id'} AS i "
+                              f"FROM {ANSWER_TABLES[resource][0]}")
+            known = {r["i"] for r in store.rows(f"SELECT {'question_id' if resource == SURVEY else 'code_id'} AS i FROM {table}")}
+            n.detail = {"names": len(known), "ids_in_sample": len(used), "with_a_name": sum(r["i"] in known for r in used)}
+            if got.names_stopped:
+                n.detail["error"] = got.names_stopped
+            n.result = FAIL if got.names_stopped else UNKNOWN if not used else PASS if n.detail["with_a_name"] == len(used) else FAIL
 
     async def change_types(self) -> None:
         c = self.add(Check("deletion_type", "One ContactHistory change type means a deletion (a rolled back "
@@ -331,6 +394,7 @@ class KeyCheck:
                 await self.sample(store)
                 await self.minivan(store)
                 await self.precincts(store)
+                await self.survey_and_codes(store)
             finally:
                 store.close()
         return self.checks
@@ -338,7 +402,8 @@ class KeyCheck:
 
 async def end_to_end(van: VanClient, programs: list[Program], *, days: float = 7, poll_seconds: float = 10.0,
                      download: httpx.AsyncClient | None = None, sleep: Callable | None = None,
-                     clock: Callable[[], datetime] = lambda: datetime.now(UTC), workdir: Path | None = None
+                     clock: Callable[[], datetime] = lambda: datetime.now(UTC), workdir: Path | None = None,
+                     columns: dict[str, dict[str, str]] | None = None
                      ) -> dict[str, Any]:
     """The full puller into a temporary database, then the reporting tools against it. Counts only."""
     from .config import Config
@@ -353,9 +418,10 @@ async def end_to_end(van: VanClient, programs: list[Program], *, days: float = 7
     with tempfile.TemporaryDirectory(dir=workdir) as tmp:
         store = Store(Path(tmp) / "e2e.sqlite")
         try:
-            result = await Puller(van, store, PullSettings(first_window_days=days, poll_seconds=poll_seconds),
+            result = await Puller(van, store, PullSettings(first_window_days=days, poll_seconds=poll_seconds, **(columns or {})),
                                   **kw).run()
-            out["pull"] = {"rows": result.rows, "deletions": result.deletions, "files": result.files}
+            out["pull"] = {"rows": result.rows, "deletions": result.deletions, "files": result.files,
+                           "survey_and_codes": result.survey_and_codes}
             tb = Toolbox(store=store, programs=programs, config=Config(audit_log=None, names="none"))
             status = await data_status(tb)
             out["data_status"] = {"rows": status["data"]["contact_history_rows"],
@@ -404,7 +470,7 @@ def main(argv: list[str] | None = None) -> int:
                                      "assumptions against a live VAN key. Records shapes only.")
     parser.add_argument("--config", help="the TOML settings, with [[programs]]")
     parser.add_argument("--demo", action="store_true", help="run against the fake Riverbend VAN instead of a key")
-    parser.add_argument("--demo-break", choices=["minivan_ids", "columns"], help="demo only: a fake VAN that "
+    parser.add_argument("--demo-break", choices=["minivan_ids", "columns", "recorder", "recorder_and_knock"], help="demo only: a fake VAN that "
                         "breaks one assumption, to see a fail")
     parser.add_argument("--out", default=None, help="report file (JSON); default keycheck-<UTC time>.json")
     parser.add_argument("--end-to-end", action="store_true", help="then run the puller into a temporary database "
@@ -430,7 +496,9 @@ def main(argv: list[str] | None = None) -> int:
 
             fake = FakeVan(canvasser_id_offset=100_000 if args.demo_break == "minivan_ids" else 0,
                            columns=[c for c in riverbend.CORE_COLUMNS if c != "CanvassedBy"]
-                           if args.demo_break == "columns" else None)
+                           if args.demo_break == "columns" else None,
+                           hidden={"recorder": ("CanvassedBy",), "recorder_and_knock": ("CanvassedBy", "ContactsContactID")}.get(
+                               args.demo_break, ()))
 
             async def no_sleep(_: float) -> None:
                 return None
@@ -452,12 +520,15 @@ def main(argv: list[str] | None = None) -> int:
 
     async def go() -> tuple[list[Check], dict[str, Any] | None]:
         kw = {"poll_seconds": config.pull.poll_seconds} | extra
+        answer_columns = {"survey_columns": config.pull.survey_columns, "code_columns": config.pull.code_columns}
         kc = KeyCheck(van, programs=programs, database_mode=config.database_mode,
                       optional_columns=config.pull.optional_columns, bulk_input_types=bulk,
-                      precinct_field=config.pull.precinct_field, **kw)
+                      precinct_field=config.pull.precinct_field,
+                      answer_columns=answer_columns, **kw)
         try:
             checks = await kc.run()
-            e2e = await end_to_end(van, programs, days=args.days, **kw) if args.end_to_end else None
+            e2e = await end_to_end(van, programs, days=args.days, columns=answer_columns | {
+                "optional_columns": config.pull.optional_columns}, **kw) if args.end_to_end else None
         finally:
             await van.aclose()
             if "download" in extra:
