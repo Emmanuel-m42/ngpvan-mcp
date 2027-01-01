@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Any, NamedTuple
 
-from .answer_tools import NO_OFFICE, NO_PRECINCT, NOT_LOOKED_UP
+from .answer_tools import NO_OFFICE, NOWHERE
 from .answers import FEW, percent, percent_words
 from .names import plural, whom
 from .precincts import OUT_BUCKET, and_, day_words
@@ -329,7 +329,7 @@ def _survey(x: dict[str, Any]) -> Drawn | None:
 
 def _overview(c: dict[str, Any]) -> Drawn | None:
     """A card a question, like a wall of pies: the ones about support first, with support and opposition over the pie."""
-    if not c["questions"] or not all(_means_there(q, q["answers"]) for q in c["questions"]):
+    if not c["questions"] or not all(_means_there(q, q["answers"]) and sum(q["answers"].values()) == q["people_who_answered"] for q in c["questions"]):
         return None
     cards = []
     for q in c["questions"]:
@@ -403,7 +403,7 @@ def _faded(people: Iterable[int]) -> str:
 
 def _nowhere(g: dict[str, Any]) -> bool:
     """A group that isn't a place: people with no precinct, one in each office, or the canvassers with no office yet."""
-    return g.get("precinct") in (NO_PRECINCT, NOT_LOOKED_UP) or g.get("office") == NO_OFFICE
+    return g.get("precinct") in NOWHERE or g.get("office") == NO_OFFICE
 
 
 def _precinct(g: dict[str, Any], office: bool = True) -> str:
@@ -610,7 +610,8 @@ def _lines(both: list[tuple[str, dict[str, Any]]], weeks: list[str], low: float,
         marks = "".join(f'<circle{" class=few" if s["people_who_answered"][i] < FEW else ""} cx="{x(i):.0f}" cy="{y(p):.1f}" r="4"/>'
                         + (f'<text class=v x="{x(i):.0f}" y="{y(p) - 9:.1f}">{_e(say(i))}</text>' if i in named else "") for i, p in at)
         drawn += (f'<g class="{kind}{" chance" if _compared(s) and not _sure(s) else ""}"><polyline points="{" ".join(f"{x(i):.0f},{y(p):.1f}" for i, p in at)}"/>{marks}</g>')
-        why = "" if _sure(s) or not s.get("change_in_points_first_to_last") else "too few people to say" if "too few" in s.get("first_to_last", "") else "could be chance"
+        by, few = s.get("change_in_points_first_to_last"), s.get("first_to_last", "").startswith("too few")
+        why = "" if _sure(s) or by is None else "too few people to say" if few else "could be chance" if by else ""
         words += f'<p><i class="{kind}"></i>{_e(_say(word, means))} {_points(s)}{f" <small>({why})</small>" if why else ""}</p>'
     dates = "".join(f'<text x="{x(i):.0f}" y="{tall + 40}">{_e(w)}</text>' for i, w in enumerate(weeks) if i in dated)
     return f'<div class=wk><div class=cl><span><b>{_e(both[0][1]["of"])}</b></span></div>{words}<svg viewBox="0 0 320 {tall + 44}" aria-hidden=true>{drawn}{dates}</svg></div>'

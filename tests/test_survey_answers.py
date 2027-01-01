@@ -166,6 +166,16 @@ async def test_groups_split_the_same_people_and_add_to_the_total(tb, by, key):
     assert sum(g["support"]["people"] for g in groups) == x["counted"]["support"]["people"]
 
 
+async def test_canvassers_go_by_how_many_people_they_talked_to(tb):
+    """Never by what those people said: the list, and who the "and 12 more" leaves out of it, went by supporters."""
+    for answer in (None, "support", "oppose", "Lean support"):
+        x = await ask(tb, question="Mayor support", group_by="person", **({"answer": answer} if answer else {}))
+        n = [g["people_who_answered"] for g in x["groups"]]
+        assert len(n) > 6 and n == sorted(n, reverse=True), answer
+        rows = [line for line in _lines(x).splitlines() if line.startswith("- ")]
+        assert [r.split(",")[0] for r in rows[:6]] == [f"- {g['person']}" for g in x["groups"][:6]]
+
+
 async def test_canvasser_works_for_person_and_a_wrong_word_is_refused(tb):
     assert (await ask(tb, question="Yard sign", group_by="canvasser"))["groups"] == (
         await ask(tb, question="Yard sign", group_by="person"))["groups"]
@@ -583,7 +593,7 @@ def _two_offices(tb, looked_up: bool, precincts=True) -> Toolbox:
 
 
 @pytest.mark.parametrize("looked_up,precincts,word", [(True, True, "no precinct in VAN"), (False, True, "a precinct not looked up"),
-                                                      (False, False, "a precinct not looked up")])
+                                                      (False, False, "no precinct list set"), (True, False, "no precinct list set")])
 async def test_people_with_no_precinct_are_split_by_their_own_office(small, looked_up, precincts, word):
     """Found in review: they were one group, under the office of whoever came first."""
     loose = {"contact_id": None, "answer_id": 1}
@@ -1176,3 +1186,62 @@ async def test_no_voter_comes_out_and_the_log_keeps_no_typed_words(state, audit_
     log = read_audit(audit_path)
     assert [x["tool"] for x in log] == [t for t, _ in calls] and "Zebulon" not in audit_path.read_text()
     assert [x["args"]["group_by"] for x in log[-3:]] == ["week", "person", "precinct"]
+
+
+# -- small things a review left for later ------------------------------------------------------------------
+
+
+async def test_a_gap_on_too_few_people_is_said_to_be_that(small):
+    """30 people each and nobody to compare: the line said that takes 30 people each, which they had."""
+    given = [(uid, 1 if i < k else 2) for uid, k in ((1, 5), (2, 0)) for i in range(30)]
+    tb = _two_offices(small(*({"record_id": i, "contact_id": None, "van_id": 200 + i, "answer_id": a, "recorded_by": uid}
+                              for i, (uid, a) in enumerate(given, 1))), True, precincts=False)
+    tb.store.import_roster([{"program": "P", "person": "bo", "first_name": "Bo", "last_name": "Ruiz", "office": "North", "van_user_id": 2,
+                             "role": "canvasser"}], "x", "test")
+    x = await compare_canvassers(tb, "2026-10-05")
+    assert [(p["people_who_answered"], p["rest_who_answered"], p["standing"]) for p in x["everyone_else"]] == [(30, 30, at.ALONE)] * 2
+    assert x["answer_lines"][0].endswith("nobody can be compared. The gaps between them rest on too few people to rule out chance.")
+    assert "That takes" not in _lines(x) and "Too few answers" not in _lines(x)
+    assert "A gap to the rest of their office that rests on too few people to rule out chance: Ana R. (30) and Bo R. (30)." in x["answer_lines"]
+
+
+async def test_an_answer_that_shows_nothing_is_in_no_conversation(small):
+    """survey_results has them in no count, and here they made a conversation look answered."""
+    tb = small({"record_id": 1, "contact_id": 1, "answer_id": 1}, {"record_id": 2, "contact_id": 2, "question_id": None, "answer_id": None},
+               {"record_id": 3, "contact_id": None, "van_id": 103, "question_id": None, "answer_id": 1},
+               {"record_id": 4, "contact_id": 4, "answer_id": None})
+    for kw in ({}, {"question": "Mayor"}):
+        x = await conversations_without_answers(tb, "2026-10-05", **kw)
+        assert (x["counted"]["conversations"], x["counted"]["with_an_answer"]) == (4, 1)
+        assert "3 answers by P's canvassers don't show which question or which answer, so they are in no count." in x["answer_lines"]
+        assert x["left_out"]["answers_with_a_blank"] == 3
+    assert (await survey_results(tb, "2026-10-05", question="Mayor"))["counted"]["people_who_answered"] == 1
+
+
+@pytest.mark.parametrize("by", [1, None])
+async def test_an_answer_from_a_call_isnt_the_conversation_at_the_door(small, by):
+    """Same account, same person and same day, and VAN says it was a phone call or typed in by hand."""
+    call = {"contact_id": None, "answer_id": 1, "recorded_by": by}
+    tb = small(call | {"record_id": 1, "van_id": 101, "contact_type_id": 1, "input_type_id": 2}, call | {"record_id": 2, "van_id": 102},
+               # Nothing says how this one was made, so it stays with the one conversation it can be from.
+               call | {"record_id": 3, "van_id": 103, "contact_type_id": None, "input_type_id": None},
+               {"record_id": 4, "contact_id": 4, "answer_id": 2})
+    x = await conversations_without_answers(tb, "2026-10-05")
+    assert (x["counted"]["conversations"], x["counted"]["with_an_answer"]) == (4, 3)
+
+
+async def test_codes_somebody_else_applied_are_said(small):
+    """A person is with the canvasser of their latest code, and so are the codes another one applied."""
+    tb = _two_offices(small({"record_id": 1, "contact_id": 1, "answer_id": 1}), True, precincts=False)
+    n = tb.store.start_pull(CODES, "a", "b")
+    tb.store.finish_pull(n, status="ok", resource=CODES)
+    tb.store.set_codes([{"activistCodeId": 4, "name": "Renter"}, {"activistCodeId": 5, "name": "Sign"}])
+    tb.store.upsert_answers(CODES, [{"code_id": c, "van_id": v, "recorded_by": by, "committee_id": 5, "input_type_id": 14, "contact_type_id": 2,
+                                     "deleted": False, "record_id": i, "contact_id": None, "date_canvassed": f"2026-10-05T10:{i:02}:00"}
+                                    for i, (v, c, by) in enumerate(((110, 4, 1), (110, 5, 2), (111, 4, 1)), 1)], n, "t")
+    for split, who, under in (("person", "canvasser", "whoever applied the latest one"), ("office", "office", "the office of the latest one")):
+        x = await activist_codes_applied(tb, "2026-10-05", group_by=split)
+        assert sorted((g["people"], g["codes_applied"]) for g in x["groups"]) == [(1, 1), (1, 2)]
+        assert f"1 person has codes from more than one {who}. Each is counted once, with all their codes, under {under}." in x["answer_lines"]
+    for kw in ({"group_by": "week"}, {"code": "Sign", "group_by": "person"}, {}):       # nobody in these has two
+        assert "more than one" not in _lines(await activist_codes_applied(tb, "2026-10-05", **kw)).replace("One person can carry several", "")

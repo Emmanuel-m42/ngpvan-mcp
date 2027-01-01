@@ -224,9 +224,10 @@ says whose it is, and the precinct says which office.**
 - **Under 30 people is too few**, and the line says so, for one week or one office too.
 - **Codes are check boxes.** One person can have several, so people and codes are two numbers. There is no percentage,
   because nothing records who was offered a code and said no. A code with no label in `[programs.codes]` shows by VAN's
-  name, and its meaning is never guessed.
-- **At a door only.** Answers from a call, a hand entry or an upload are said apart. So are ones from accounts not
-  reviewed yet.
+  name, and its meaning is never guessed. Split by canvasser or office, a person is counted once with all their codes, under
+  the latest one, and a line says how many have codes from more than one.
+- **At a door only.** Answers from a call, a hand entry or an upload are said apart, and so are ones from
+  accounts not reviewed yet. A call never makes a conversation at the door look answered.
 - **The parts add up to the total.** Answers that are in no office yet are a group of their own. A record that doesn't show its
   question, its answer or its code is in no count, and a line says how many there are.
 - **Two things with one name carry VAN's number**, as in "Mayor (9)", so neither one's people are counted under the other.
@@ -236,8 +237,8 @@ they saved instead. `compare_canvassers` puts each person beside the others in t
 at least 15 points from the rest, and a gap chance alone would give less than 1 time in 100. The rest are the canvassers who don't
 stand apart themselves, so one person with a lot of answers doesn't make a usual one look unusual. When an office has no larger group
 that agrees, as with two canvassers who differ, they're all named and nobody is called the unusual one. Someone with too few
-answers beside theirs is said to be that, and not that they're within the usual range. Both tools say this is something to look at,
-not a finding, and never why.
+answers beside theirs, or with a gap that rests on too few people to rule out chance, is said to be that, and not that they're
+within the usual range. Both tools say this is something to look at, not a finding, and never why.
 
 Whether anyone was called back isn't in this data, and neither is any voter's name. The tools say so, and that the list of
 people is in VAN. The demo's script is in [docs/demo-script.md](docs/demo-script.md).
@@ -551,14 +552,16 @@ Both misses are one of those 8 (w04: why are so many people undecided in precinc
 it's that high, the data doesn't say", which isn't one of the phrases the check takes. The other asked which program was meant,
 though it had just seen which one has that precinct. Nothing was changed for either, and the score stands.
 
-The run came just before the code's review. Since then the tools say a little more: that a week or a second ask with under
-30 people is too few, how many answers have no date or came from a call or an upload, and that the list of conversations with
-nothing recorded is something to look at. Split by precinct, people with no precinct in VAN are now a group in each office;
-they were one group under a single office. When two canvassers in an office differ, neither is singled out, and a canvasser is
-beside the others who don't stand apart. An answer taken back in VAN is no longer counted among those waiting for a review. Records
-with blanks, answers in no office and two questions with one name are handled, and the data behind these questions has none of
-those. Charts and opposition came after it too, and no case asks about opposition yet. No number the questions ask for changed, so
-the model wasn't run again. The scripted harness was.
+The run came just before the code's review. Since then the tools say a little more: that a week or a second ask with
+under 30 people is too few, how many answers have no date or came from a call or an upload, and that the list of
+conversations with nothing recorded is something to look at. Split by precinct, people with no precinct in VAN are now
+a group in each office; they were one group under a single office. When two canvassers in an office differ, neither is
+singled out, and a canvasser is beside the others who don't stand apart. An answer taken back in VAN is no longer
+counted among those waiting for a review. Records with blanks, answers in no office and two questions with one name
+are handled, and the data behind these questions has none of those. Charts and opposition came after it too, and so
+did the line about codes from more than one canvasser or office. Split by canvasser, answers are now listed by how
+many people each talked to, not by how many said yes or support. No case asks about opposition yet. No number the
+questions ask for changed, so the model wasn't run again. The scripted harness was.
 
 This is the third full run since survey answers and activist codes were added. The first two passed 182 of 192 each, on 64
 cases. Most of what they missed was real. Asked why support went up, the model looked for a reason until it had no steps left

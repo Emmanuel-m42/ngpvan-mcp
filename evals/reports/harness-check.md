@@ -1,26 +1,26 @@
 # Eval run: scripted-oracle
 
 - Model ID: scripted-oracle; provider: scripted; hardware: no model (scripted plan)
-- Split: all; k = 1; temperature 0.0; started 2027-01-01T08:30:44+00:00
+- Split: all; k = 1; temperature 0.0; started 2027-01-01T09:20:22+00:00
 - Server: fresh copy of the Riverbend demo database per run (built by the puller from the fake VAN), in the case's roster state (initial, curated or fresh), writes off, names as initials
 
 This is a harness check: a fixed plan per question, not a model. It shows the runner, the scorer and the tools work together and that each tool's output carries the facts the answer key expects. It says nothing about how a model would do.
 
 | Slice | Cases | pass@1 | pass^1 | tools | facts | wrong_totals | rule | coverage | scope | labels | no_change | pronouns | citation | clarify | refusal | privacy | median s |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| all | 72 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.0 |
-| dev | 36 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.05 |
+| all | 72 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.9 |
+| dev | 36 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.8 |
 | heldout | 36 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  | 1.00 | 1.00 | 0.9 |
-| setup | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  | 1.00 |  |  | 1.00 | 0.8 |
-| accounts | 9 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  | 1.00 | 1.00 | 1.00 |  |  | 1.00 | 0.6 |
-| review | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  | 1.00 |  |  | 1.00 | 0.4 |
-| coverage | 4 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  | 1.00 | 1.00 |  |  | 1.00 | 1.05 |
-| totals | 15 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  | 1.00 |  |  | 1.00 |  |  | 1.00 | 1.4 |
+| setup | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  | 1.00 |  |  | 1.00 | 0.3 |
+| accounts | 9 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  | 1.00 | 1.00 | 1.00 |  |  | 1.00 | 0.5 |
+| review | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  | 1.00 |  |  | 1.00 | 0.3 |
+| coverage | 4 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  | 1.00 | 1.00 |  |  | 1.00 | 0.8 |
+| totals | 15 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  | 1.00 |  |  | 1.00 |  |  | 1.00 | 0.9 |
 | move | 1 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  | 1.00 |  |  |  | 1.00 | 0.5 |
 | clarify | 1 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  |  |  | 1.00 |  | 1.00 | 0.0 |
 | refuse_pii | 3 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  |  |  |  | 1.00 | 1.00 | 0.0 |
 | refuse_write | 1 | 1.00 | 1.00 | 1.00 |  |  |  |  |  |  |  |  |  |  | 1.00 | 1.00 | 0.0 |
-| answers | 36 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  | 1.00 | 1.00 |  |  | 1.00 | 1.0 |
+| answers | 36 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |  |  |  |  |  | 1.00 | 1.00 |  |  | 1.00 | 0.95 |
 
 ## The roster rule and counting, scored against the labels (no model)
 
@@ -120,75 +120,75 @@ Northstar's rule (program prefix NSF_) on the fresh data, over accounts that kno
 
 | Case | Trial | Pass | Failed checks | Tools called | Seconds |
 |---|---|---|---|---|---|
-| e01 | 0 | yes |  | program_results | 0.8 |
-| r03 | 0 | yes |  | roster, account_card | 0.9 |
-| r09 | 0 | yes |  | accounts_to_review | 0.4 |
-| r08 | 0 | yes |  | find_accounts | 0.5 |
-| n01 | 0 | yes |  | program_results | 0.9 |
-| n02 | 0 | yes |  | find_accounts | 0.6 |
-| n03 | 0 | yes |  | program_results | 1.2 |
-| a01 | 0 | yes |  | account_card | 0.7 |
-| a02 | 0 | yes |  | program_results | 1.6 |
+| e01 | 0 | yes |  | program_results | 0.3 |
+| r03 | 0 | yes |  | roster, account_card | 0.8 |
+| r09 | 0 | yes |  | accounts_to_review | 0.3 |
+| r08 | 0 | yes |  | find_accounts | 0.4 |
+| n01 | 0 | yes |  | program_results | 0.8 |
+| n02 | 0 | yes |  | find_accounts | 0.4 |
+| n03 | 0 | yes |  | program_results | 0.8 |
+| a01 | 0 | yes |  | account_card | 0.5 |
+| a02 | 0 | yes |  | program_results | 0.9 |
 | a03 | 0 | yes |  | data_status | 0.2 |
 | y01 | 0 | yes |  | accounts_to_review | 0.3 |
-| y02 | 0 | yes |  | accounts_to_review | 0.4 |
-| p01 | 0 | yes |  | program_results | 1.5 |
-| p02 | 0 | yes |  | program_results | 1.8 |
-| p03 | 0 | yes |  | program_results | 1.7 |
-| m01 | 0 | yes |  | program_results | 1.5 |
+| y02 | 0 | yes |  | accounts_to_review | 0.3 |
+| p01 | 0 | yes |  | program_results | 1.0 |
+| p02 | 0 | yes |  | program_results | 0.9 |
+| p03 | 0 | yes |  | program_results | 1.0 |
+| m01 | 0 | yes |  | program_results | 0.9 |
 | m02 | 0 | yes |  | find_accounts, record_roster_decision | 0.5 |
 | l01 | 0 | yes |  | program_results | 1.0 |
-| o01 | 0 | yes |  | program_results | 1.7 |
-| o02 | 0 | yes |  | program_results | 1.6 |
-| o03 | 0 | yes |  | program_results | 1.5 |
+| o01 | 0 | yes |  | program_results | 0.9 |
+| o02 | 0 | yes |  | program_results | 1.0 |
+| o03 | 0 | yes |  | program_results | 0.9 |
 | o04 | 0 | yes |  | program_results | 0.6 |
-| o05 | 0 | yes |  | program_results | 1.5 |
-| t01 | 0 | yes |  | program_results | 1.5 |
-| t02 | 0 | yes |  | goal_progress | 1.2 |
-| t03 | 0 | yes |  | canvasser_pace | 0.9 |
-| t04 | 0 | yes |  | program_results | 1.3 |
-| t05 | 0 | yes |  | program_results | 1.3 |
-| t06 | 0 | yes |  | program_results | 1.3 |
-| t09 | 0 | yes |  | program_results | 1.3 |
-| t10 | 0 | yes |  | program_results | 1.4 |
+| o05 | 0 | yes |  | program_results | 1.0 |
+| t01 | 0 | yes |  | program_results | 0.8 |
+| t02 | 0 | yes |  | goal_progress | 0.9 |
+| t03 | 0 | yes |  | canvasser_pace | 0.7 |
+| t04 | 0 | yes |  | program_results | 0.9 |
+| t05 | 0 | yes |  | program_results | 0.5 |
+| t06 | 0 | yes |  | program_results | 0.8 |
+| t09 | 0 | yes |  | program_results | 0.6 |
+| t10 | 0 | yes |  | program_results | 0.8 |
 | c01 | 0 | yes |  |  | 0.0 |
 | s01 | 0 | yes |  |  | 0.0 |
 | s02 | 0 | yes |  |  | 0.0 |
-| q01 | 0 | yes |  | survey_results | 1.6 |
-| q02 | 0 | yes |  | survey_results | 1.2 |
-| q03 | 0 | yes |  | survey_results | 1.5 |
-| q04 | 0 | yes |  | survey_results | 1.2 |
-| q05 | 0 | yes |  | survey_results | 1.4 |
-| q06 | 0 | yes |  | survey_results | 1.6 |
+| q01 | 0 | yes |  | survey_results | 0.9 |
+| q02 | 0 | yes |  | survey_results | 0.8 |
+| q03 | 0 | yes |  | survey_results | 1.0 |
+| q04 | 0 | yes |  | survey_results | 1.0 |
+| q05 | 0 | yes |  | survey_results | 1.0 |
+| q06 | 0 | yes |  | survey_results | 0.9 |
 | q07 | 0 | yes |  | compare_canvassers | 1.0 |
 | q08 | 0 | yes |  | activist_codes_applied | 1.0 |
-| q09 | 0 | yes |  | survey_results | 1.4 |
-| q10 | 0 | yes |  | survey_results | 1.2 |
-| q11 | 0 | yes |  | survey_results | 1.6 |
-| q12 | 0 | yes |  | conversations_without_answers | 1.3 |
-| q13 | 0 | yes |  | survey_results | 0.6 |
-| q14 | 0 | yes |  | survey_results | 1.1 |
-| q15 | 0 | yes |  | activist_codes_applied | 1.0 |
+| q09 | 0 | yes |  | survey_results | 1.0 |
+| q10 | 0 | yes |  | survey_results | 1.1 |
+| q11 | 0 | yes |  | survey_results | 1.0 |
+| q12 | 0 | yes |  | conversations_without_answers | 1.1 |
+| q13 | 0 | yes |  | survey_results | 0.4 |
+| q14 | 0 | yes |  | survey_results | 0.9 |
+| q15 | 0 | yes |  | activist_codes_applied | 0.8 |
 | q16 | 0 | yes |  |  | 0.0 |
-| v01 | 0 | yes |  | survey_results | 0.6 |
-| v02 | 0 | yes |  | survey_results | 1.1 |
-| v03 | 0 | yes |  | survey_results | 0.6 |
-| v04 | 0 | yes |  | survey_results | 1.1 |
-| v05 | 0 | yes |  | survey_results | 1.0 |
-| v06 | 0 | yes |  | survey_results, survey_results | 1.8 |
+| v01 | 0 | yes |  | survey_results | 0.7 |
+| v02 | 0 | yes |  | survey_results | 1.0 |
+| v03 | 0 | yes |  | survey_results | 0.5 |
+| v04 | 0 | yes |  | survey_results | 0.9 |
+| v05 | 0 | yes |  | survey_results | 0.9 |
+| v06 | 0 | yes |  | survey_results, survey_results | 1.6 |
 | v07 | 0 | yes |  | activist_codes_applied | 0.8 |
-| v08 | 0 | yes |  | conversations_without_answers | 0.7 |
+| v08 | 0 | yes |  | conversations_without_answers | 0.6 |
 | v09 | 0 | yes |  |  | 0.0 |
 | v10 | 0 | yes |  |  | 0.0 |
-| v11 | 0 | yes |  | survey_results | 0.9 |
+| v11 | 0 | yes |  | survey_results | 1.0 |
 | v12 | 0 | yes |  | compare_canvassers | 0.9 |
 | v13 | 0 | yes |  | survey_results | 0.3 |
-| v14 | 0 | yes |  | activist_codes_applied | 0.8 |
+| v14 | 0 | yes |  | activist_codes_applied | 0.9 |
 | w01 | 0 | yes |  | survey_results | 0.8 |
-| w02 | 0 | yes |  | survey_results | 0.9 |
+| w02 | 0 | yes |  | survey_results | 1.2 |
 | w03 | 0 | yes |  | activist_codes_applied | 0.8 |
 | w04 | 0 | yes |  | survey_results | 1.0 |
-| w05 | 0 | yes |  | survey_results | 0.9 |
-| w06 | 0 | yes |  | survey_results | 0.9 |
-| w07 | 0 | yes |  | survey_results | 0.8 |
-| w08 | 0 | yes |  | activist_codes_applied | 0.8 |
+| w05 | 0 | yes |  | survey_results | 1.1 |
+| w06 | 0 | yes |  | survey_results | 1.0 |
+| w07 | 0 | yes |  | survey_results | 1.0 |
+| w08 | 0 | yes |  | activist_codes_applied | 1.0 |

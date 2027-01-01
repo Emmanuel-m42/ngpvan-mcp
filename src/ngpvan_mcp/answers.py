@@ -73,6 +73,12 @@ class Said:
     precinct: str | None = None
     looked_up: bool = False                # with no precinct: True when VAN has none for them, False when nobody has looked yet
     person: dict[str, Any] | None = None   # the canvasser, on the roster
+    elsewhere: bool = False                # VAN says it came from a call, a hand entry or an upload. A blank says nothing
+
+    @property
+    def blank(self) -> bool:
+        """VAN doesn't show what was recorded: which question, which answer or which code."""
+        return any(self.row[k] is None for k in ("question_id", "answer_id", "code_id") if k in self.row)
 
     @property
     def voter(self) -> Any:
@@ -119,7 +125,9 @@ def hear(counter: Counter, p: Program, resource: str, start: str, end: str, door
         day = row["canvass_date"] or row["k_day"]
         committee = row["committee_id"] if row["committee_id"] is not None else row["k_committee"]
         uid = row["recorded_by"] if row["recorded_by"] is not None else row["k_by"]
-        s = Said(row, "counted", day)
+        contact, by = (row[k] if row[k] is not None else row[f"k_{k.removesuffix('_id')}"] for k in ("contact_type_id", "input_type_id"))
+        at_a_door = p.is_door(counter.contact_types.get(contact), counter.input_types.get(by))
+        s = Said(row, "counted", day, elsewhere=not at_a_door and (contact is not None or by is not None))
         said.append(s)
         taken_back = "removed" if row["deleted"] else "rolled_back" if row["k_deleted"] else None
         if committee != p.committee_id:
@@ -134,10 +142,9 @@ def hear(counter: Counter, p: Program, resource: str, start: str, end: str, door
             s.bucket = GONE if taken_back else a.bucket      # never waiting for a review: reviewing the account wouldn't bring it back
             continue
         s.office = a.office
-        contact, by = (row[k] if row[k] is not None else row[f"k_{k.removesuffix('_id')}"] for k in ("contact_type_id", "input_type_id"))
         if taken_back:
             s.bucket = taken_back
-        elif not p.is_door(counter.contact_types.get(contact), counter.input_types.get(by)):
+        elif not at_a_door:
             s.bucket = "away_from_door"
         elif (uid, day) in training:
             s.bucket = "excluded_training_day"
@@ -148,7 +155,7 @@ def hear(counter: Counter, p: Program, resource: str, start: str, end: str, door
         s.office, s.precinct, s.looked_up = a.office, a.precinct, a.placement not in (None, NOT_LOOKED_UP)
         if not a.counted:
             s.bucket = a.bucket
-        elif any(s.row[k] is None for k in ("question_id", "answer_id", "code_id") if k in s.row):
+        elif s.blank:
             s.bucket = BLANK
         else:
             s.office = s.office or NO_OFFICE
@@ -328,8 +335,9 @@ def recorded_in(talks: list[Attributed], said: Iterable[Said], doors: list[Attri
                 ) -> dict[int, set[int]]:
     """For each conversation, the questions (or codes) with a record made in it: a record VAN links to that knock, whatever its
     own date (`with_a_knock`, from `Store.recorded_with`), or one it links to none, by the same account about the same person on
-    the same day. When such a record shows no account either, it belongs to the one conversation with that person that day, if
-    there was only one."""
+    the same day, unless it came from a call, a hand entry or an upload. When such a record shows no account either, it belongs
+    to the one conversation with that person that day, if there was only one. A record that doesn't show what was recorded is in
+    no conversation, as it's in no count."""
     with_voter: dict[Any, set[int]] = defaultdict(set)
     for a in doors:
         if a.contact:
@@ -339,7 +347,7 @@ def recorded_in(talks: list[Attributed], said: Iterable[Said], doors: list[Attri
         linked[r["contact_id"]].add(r["what"])
     loose: dict[tuple[Any, ...], set[int]] = defaultdict(set)
     for s in said:
-        if not s.row["deleted"] and s.row["contact_id"] is None:
+        if not s.row["deleted"] and s.row["contact_id"] is None and not s.elsewhere and not s.blank:
             loose[(s.row["recorded_by"], s.row["van_id"], s.day)].add(s.row.get("question_id", s.row.get("code_id")))
     out = {}
     for a in talks:
@@ -356,7 +364,7 @@ def fits_several(talks: list[Attributed], said: Iterable[Said], doors: list[Attr
     they're about a person who had more than one conversation that day, or name a knock that isn't loaded."""
     with_voter = Counted((a.row["van_id"], a.row["canvass_date"]) for a in doors if a.contact)
     ours = {(a.row["van_id"], a.row["canvass_date"]) for a in talks}
-    return [s for s in said if s.bucket == UNKNOWN and (at := (s.row["van_id"], s.day)) in ours
+    return [s for s in said if s.bucket == UNKNOWN and not s.elsewhere and (at := (s.row["van_id"], s.day)) in ours
             and (with_voter[at] > 1 if s.row["contact_id"] is None else s.row["k_id"] is None)]
 
 
