@@ -103,6 +103,7 @@ def _one(sentence: str) -> list[Block] | None:
     if len(parts) == 2 and not found[0]:        # what stands before the semicolon stays in the lead
         lead, items = found[1]
         return [f"{parts[0]}; {lead}" if lead else parts[0], items]
+    # A part with no list in it is the second of two here, the end of the sentence, so it gets the period back.
     out: list[Block] = []
     for part, got in zip(parts, found, strict=True):
         out += [*([got[0]] if got[0] else []), got[1]] if got else [part + sentence.rstrip()[len(text):]]

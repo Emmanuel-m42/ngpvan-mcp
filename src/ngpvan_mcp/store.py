@@ -452,10 +452,12 @@ class Store:
             "AND coalesce(s.committee_id, k.committee_id, ?) = ? GROUP BY 1", committee_id, committee_id)}
 
     def recorded_with(self, resource: str, start: str, end: str) -> list[dict[str, Any]]:
-        """The question or code (`what`) of every record VAN links to a knock in the dates, whatever date the record has itself."""
+        """The question or code (`what`) of every record VAN links to a knock in the dates, whatever date the record has itself.
+        One with a blank question, answer or code isn't among them."""
         table, own = ANSWER_TABLES[resource]
+        shown = "".join(f" AND s.{c} IS NOT NULL" for c in own)
         return self.rows(f"SELECT DISTINCT s.contact_id, s.{own[0]} AS what FROM {table} s JOIN contacts k ON k.contact_id = s.contact_id "
-                         "WHERE k.canvass_date BETWEEN ? AND ? AND s.deleted = 0", start, end)
+                         f"WHERE k.canvass_date BETWEEN ? AND ? AND s.deleted = 0{shown}", start, end)
 
     def set_questions(self, items: Iterable[dict[str, Any]]) -> None:
         with self.tx() as db:

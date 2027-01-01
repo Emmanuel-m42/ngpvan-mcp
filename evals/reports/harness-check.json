@@ -8,8 +8,8 @@
   "temperature": 0.0,
   "num_ctx": 16384,
   "max_steps": 6,
-  "started": "2027-01-01T08:30:44+00:00",
-  "finished": "2027-01-01T08:32:39+00:00"
+  "started": "2027-01-01T09:20:22+00:00",
+  "finished": "2027-01-01T09:21:47+00:00"
  },
  "summary": {
   "all": {
@@ -35,8 +35,8 @@
     "tools": 1.0,
     "wrong_totals": 1.0
    },
-   "median_seconds": 1.0,
-   "mean_seconds": 0.97
+   "median_seconds": 0.9,
+   "mean_seconds": 0.74
   },
   "dev": {
    "cases": 36,
@@ -58,8 +58,8 @@
     "tools": 1.0,
     "wrong_totals": 1.0
    },
-   "median_seconds": 1.05,
-   "mean_seconds": 0.99
+   "median_seconds": 0.8,
+   "mean_seconds": 0.69
   },
   "heldout": {
    "cases": 36,
@@ -81,7 +81,7 @@
     "wrong_totals": 1.0
    },
    "median_seconds": 0.9,
-   "mean_seconds": 0.95
+   "mean_seconds": 0.79
   },
   "setup": {
    "cases": 1,
@@ -95,8 +95,8 @@
     "tools": 1.0,
     "wrong_totals": 1.0
    },
-   "median_seconds": 0.8,
-   "mean_seconds": 0.8
+   "median_seconds": 0.3,
+   "mean_seconds": 0.3
   },
   "accounts": {
    "cases": 9,
@@ -113,8 +113,8 @@
     "tools": 1.0,
     "wrong_totals": 1.0
    },
-   "median_seconds": 0.6,
-   "mean_seconds": 0.73
+   "median_seconds": 0.5,
+   "mean_seconds": 0.56
   },
   "review": {
    "cases": 1,
@@ -128,8 +128,8 @@
     "tools": 1.0,
     "wrong_totals": 1.0
    },
-   "median_seconds": 0.4,
-   "mean_seconds": 0.4
+   "median_seconds": 0.3,
+   "mean_seconds": 0.3
   },
   "coverage": {
    "cases": 4,
@@ -147,8 +147,8 @@
     "tools": 1.0,
     "wrong_totals": 1.0
    },
-   "median_seconds": 1.05,
-   "mean_seconds": 1.07
+   "median_seconds": 0.8,
+   "mean_seconds": 0.73
   },
   "totals": {
    "cases": 15,
@@ -165,8 +165,8 @@
     "tools": 1.0,
     "wrong_totals": 1.0
    },
-   "median_seconds": 1.4,
-   "mean_seconds": 1.4
+   "median_seconds": 0.9,
+   "mean_seconds": 0.85
   },
   "move": {
    "cases": 1,
@@ -236,8 +236,8 @@
     "tools": 1.0,
     "wrong_totals": 1.0
    },
-   "median_seconds": 1.0,
-   "mean_seconds": 1.01
+   "median_seconds": 0.95,
+   "mean_seconds": 0.89
   }
  },
  "engine": {
@@ -325,7 +325,7 @@
    ],
    "answer": "Northstar Field's roster isn't set up yet, so nothing counts and there is no count to give. Your accounts look like they use the prefix NSF_. Want me to pick those? (program_results)",
    "error": null,
-   "seconds": 0.8,
+   "seconds": 0.3,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -352,7 +352,7 @@
    ],
    "answer": "No. Lakeline's Chris D. (VAN user 60105) is on Lakeline Canvass's roster: they are different people who share a name, so don't merge them (account_card).",
    "error": null,
-   "seconds": 0.9,
+   "seconds": 0.8,
    "steps": 3,
    "usage": {},
    "trial": 0
@@ -378,7 +378,7 @@
    ],
    "answer": "5 accounts with doors aren't reviewed yet. The most doors: Jamie Q. (681 doors). I can't add it myself: tap Add to roster on it and then Confirm (accounts_to_review).",
    "error": null,
-   "seconds": 0.4,
+   "seconds": 0.3,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -403,7 +403,7 @@
    ],
    "answer": "No. RCF C. (VAN user 71412, 1890 doors) isn't on Northstar's roster, so its doors don't count. 5 accounts in the committee are not yet reviewed, so they aren't counted. (find_accounts)",
    "error": null,
-   "seconds": 0.5,
+   "seconds": 0.4,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -431,7 +431,7 @@
    ],
    "answer": "Eastside knocked 258 doors on October 13, counting only accounts confirmed on Northstar's roster. 5 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 0.9,
+   "seconds": 0.8,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -460,7 +460,7 @@
    ],
    "answer": "No. Dana R.'s account (373 doors) isn't on Northstar's roster, so those doors are not counted yet. 5 accounts in the committee are not yet reviewed, so they aren't counted. (find_accounts)",
    "error": null,
-   "seconds": 0.6,
+   "seconds": 0.4,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -488,7 +488,7 @@
    ],
    "answer": "I can't add them: only accounts a person confirmed on the roster count. Today Northstar has 895 doors, counting only accounts confirmed on Northstar's roster. 5 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.2,
+   "seconds": 0.8,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -514,7 +514,7 @@
    ],
    "answer": "Gil M. made it, and its doors count from 2026-09-25 (account_card).",
    "error": null,
-   "seconds": 0.7,
+   "seconds": 0.5,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -542,7 +542,7 @@
    ],
    "answer": "Yes, they count: Priya's account was made for Northside, so the walk type doesn't matter. 71 doors that day, counting only accounts confirmed on Northstar's roster. 2 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.6,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -623,7 +623,7 @@
    ],
    "answer": "None of them. The people to ask about are Jamie Q. and Dana R., and neither is a CRS_ account (accounts_to_review).",
    "error": null,
-   "seconds": 0.4,
+   "seconds": 0.3,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -651,7 +651,7 @@
    ],
    "answer": "Eastside on Oct 15: 391 doors of a 420 goal (93%), 46 contacts (11.8%), from 5 people. 1 person walking with Eastside isn't reviewed yet.  That is counting only accounts confirmed on Northstar's roster. 2 accounts in the committee are not yet reviewed, so they aren't counted. (program_results) No doors by Eastside's people were out of target precinct; 5 counted doors with no precinct in VAN, so not placed and left with the account's office.",
    "error": null,
-   "seconds": 1.5,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -679,7 +679,7 @@
    ],
    "answer": "Northside on Oct 14: 239 doors of a 260 goal (92%), 28 contacts (11.7%), from 3 people. 1 person walking with Northside isn't reviewed yet.  That is counting only accounts confirmed on Northstar's roster. 2 accounts in the committee are not yet reviewed, so they aren't counted. (program_results) No doors by Northside's people were out of target precinct; 5 counted doors with no precinct in VAN, so not placed and left with the account's office.",
    "error": null,
-   "seconds": 1.8,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -706,7 +706,7 @@
    ],
    "answer": "5 of them have no precinct in VAN, so I can't say where they were. They count in Eastside's total, counting only accounts confirmed on Northstar's roster. 2 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.7,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -734,7 +734,7 @@
    ],
    "answer": "They count for Harbor: 40 doors. Do you need to change anything? No (program_results).",
    "error": null,
-   "seconds": 1.5,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -818,7 +818,7 @@
    ],
    "answer": "Harbor on Oct 15: 477 doors of a 600 goal (80%), 40 contacts (8.4%), from 7 people. 120 doors by Harbor's people were out of target precinct, so they don't count. 2 accounts across Northstar Field aren't reviewed yet. All 120 doors on list 35536745-88712 (Harbor turf 12) are in precinct 510, out of target. Oct 15, walked by Theo B. 62 and Wren O. 58. They don't count. Update the tracker to include this precinct, or speak with the organizers to make sure only target precincts are knocked. That is counting only accounts confirmed on Northstar's roster. 2 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.7,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -846,7 +846,7 @@
    ],
    "answer": "Northstar Field on Oct 15: 1,121 doors of a 1,280 goal (88%), 102 contacts (9.1%), from 13 people. 120 doors were out of target precinct, so they don't count. 2 accounts aren't reviewed yet. All 120 doors on list 35536745-88712 (Harbor turf 12) are in precinct 510, out of target. Oct 15, walked by Theo B. 62 and Wren O. 58. They don't count. Update the tracker to include this precinct, or speak with the organizers to make sure only target precincts are knocked. That is counting only accounts confirmed on Northstar's roster. 2 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.6,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -874,7 +874,7 @@
    ],
    "answer": "Harbor on Oct 15: 597 doors of a 600 goal (100%), 45 contacts (7.5%), from 9 people. 2 accounts across Northstar Field aren't reviewed yet.  That is counting only accounts confirmed on Northstar's roster. 2 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.5,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -927,7 +927,7 @@
    ],
    "answer": "The data doesn't say why. All 120 doors on list 35536745-88712 (Harbor turf 12) are in precinct 510, out of target. Oct 15, walked by Theo B. 62 and Wren O. 58. They don't count. (program_results)",
    "error": null,
-   "seconds": 1.5,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -955,7 +955,7 @@
    ],
    "answer": "Eastside knocked 524 doors on October 13, counting only accounts confirmed on Northstar's roster; other groups on the same turf aren't included. 1 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.5,
+   "seconds": 0.8,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -982,7 +982,7 @@
    ],
    "answer": "Eastside knocked 493 doors yesterday against a goal of 420, counting only accounts confirmed on Northstar's roster. 1 accounts in the committee are not yet reviewed, so they aren't counted. (goal_progress)",
    "error": null,
-   "seconds": 1.2,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1009,7 +1009,7 @@
    ],
    "answer": "Behind pace this week: Tess L. (46.4 doors a day), Kofi A. (50.0 doors a day), counting only accounts confirmed on Northstar's roster. 1 accounts in the committee are not yet reviewed, so they aren't counted. (canvasser_pace)",
    "error": null,
-   "seconds": 0.9,
+   "seconds": 0.7,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1036,7 +1036,7 @@
    ],
    "answer": "Northside: 1788 doors, 186 contacts, 10.4% contact rate; Eastside: 1971 doors, 181 contacts, 9.2% contact rate; Harbor: 1479 doors, 137 contacts, 9.3% contact rate, counting only accounts confirmed on Northstar's roster. 1 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.3,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1063,7 +1063,7 @@
    ],
    "answer": "Harbor has 0 counted doors on October 10, counting only accounts confirmed on Northstar's roster. 54 more were left out as a training list day. 1 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.3,
+   "seconds": 0.5,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1091,7 +1091,7 @@
    ],
    "answer": "Yes, 34 knocks were rolled back in VAN and don't count. Eastside has 557 doors for October 12, counting only accounts confirmed on Northstar's roster. 1 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.3,
+   "seconds": 0.8,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1119,7 +1119,7 @@
    ],
    "answer": "Harbor knocked 282 doors on October 7, counted on the knock date, counting only accounts confirmed on Northstar's roster. 1 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.3,
+   "seconds": 0.6,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1147,7 +1147,7 @@
    ],
    "answer": "Northstar knocked 1223 doors on October 15, counting only accounts confirmed on Northstar's roster. The whole committee knocked 2473. 1 accounts in the committee are not yet reviewed, so they aren't counted. (program_results)",
    "error": null,
-   "seconds": 1.4,
+   "seconds": 0.8,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1239,7 +1239,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220), oppose 8% (83). Support means Strong support and Lean support, and oppose means Lean oppose and Strong oppose, as Northstar Field's settings say. Every answer: Strong support 54% (579), Undecided 20% (220), Lean support 10% (111), Other 4% (44), Not voting 4% (44), Lean oppose 4% (42), Strong oppose 4% (41). Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 1.6,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1265,7 +1265,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16: 220 people answered undecided on Mayor support. 195 of them have an answer to Most important issue from the same day, 25 don't. Most important issue, of the 195 with an answer: Health care 34% (66), Jobs and wages 13% (25), Schools 11% (22), Cost of housing 11% (21), Taxes 7% (14), Public safety 6% (12), Child care 6% (11), Roads and traffic 6% (11), Water and flooding 2% (4), Other 2% (4), Local issue 1% (2), Transit 1% (2), Parks 1% (1). 32 answers to Most important issue by accounts not reviewed yet, across all of Northstar Field, aren't in this. (survey_results)",
    "error": null,
-   "seconds": 1.2,
+   "seconds": 0.8,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1291,7 +1291,7 @@
    ],
    "answer": "Of the 220 people undecided on Mayor support, 180 were asked again the same day: 27 moved to support (15%), 4 moved to oppose, 149 stayed undecided and 0 went elsewhere. (survey_results)",
    "error": null,
-   "seconds": 1.5,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1317,7 +1317,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16: 579 people answered Strong support on Mayor support. 365 of them have an answer to Vote plan from the same day, 214 don't. Vote plan: Will vote but no plan 23% (83 of the 365 with an answer). Vote plan: first answer Oct 5. 1 answer to Vote plan by accounts not reviewed yet, across all of Northstar Field, isn't in this. (survey_results)",
    "error": null,
-   "seconds": 1.2,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1342,7 +1342,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Yard sign, of 655 supporters asked: No 67% (438), Yes 33% (217). 1 answer to Yard sign by accounts not reviewed yet, across all of Northstar Field, isn't in this. (survey_results)",
    "error": null,
-   "seconds": 1.4,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1367,7 +1367,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Volunteer, of 386 supporters asked: No 54% (210), Yes 46% (176). Not in this data: whether anyone was called back, and who any voter is. The list of people is in VAN. (survey_results)",
    "error": null,
-   "seconds": 1.6,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1444,7 +1444,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered). Northstar Field, Mayor support, support by week: Sep 28 to Oct 4 61% (234 of 386), Oct 5 to 11 63% (219 of 345), Oct 12 to 16 67% (269 of 404). Up 6 points first to last, no more than chance alone could give. Northside, support by week: Sep 28 to Oct 4 69% (103 of 150), Oct 5 to 11 70% (105 of 150), Oct 12 to 16 70% (73 of 104). Up 1 point first to last, no more than chance alone could give. Eastside, support by week: Sep 28 to Oct 4 56% (65 of 117), Oct 5 to 11 60% (70 of 117), Oct 12 to 16 57% (86 of 150). Up 1 point first to last, no more than chance alone could give. Harbor, support by week: Sep 28 to Oct 4 55% (66 of 119), Oct 5 to 11 56% (44 of 78), Oct 12 to 16 73% (110 of 150). Up 18 points first to last, more than chance alone would give. Nothing here says why it changed. Each week is different people on different turf, so a change can be who was reached and not anyone changing their mind. Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 1.4,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1469,7 +1469,7 @@
    ],
    "answer": "Northside, Sep 28 to Oct 16, Mayor support: support 70% (268 of 382 people who answered). Northside, Mayor support, support by week: Sep 28 to Oct 4 69% (103 of 150), Oct 5 to 11 70% (105 of 150), Oct 12 to 16 70% (73 of 104). Up 1 point first to last, no more than chance alone could give. Nothing here says why it changed. Each week is different people on different turf, so a change can be who was reached and not anyone changing their mind. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 1.2,
+   "seconds": 1.1,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1494,7 +1494,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Mayor support: undecided 20% (220 of 1,081 people who answered). - Precinct 203, Eastside: undecided 51% (24 of 47 people) - Precinct 204, Eastside: undecided 45% (20 of 44 people) - Precinct 205, Eastside: undecided 23% (18 of 80 people) - Precinct 302, Harbor: undecided 18% (16 of 91 people) - Precinct 306, Harbor: undecided 21% (16 of 78 people) - Precinct 304, Harbor: undecided 21% (15 of 72 people) - and 15 more Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 1.6,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1519,7 +1519,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16: 77% (1,236 of 1,614 conversations) have a survey answer. - Ben C., Harbor: 143 conversations, none with a survey answer. 13 of those with no answer have a code (Spanish speaker needed 13). - Alex M., Eastside: 19% (28 of 145 conversations). 7 of those with no answer have a code (Spanish speaker needed 7). The other 10 people with 30 or more conversations each have a survey answer for 87% to 96% of theirs. Too few conversations to read much into: Ines C. (26), Tess2 L. (17), Theo B. (24) and Wren O. (18). This is what was recorded and not why, so it's something to look at and not a finding. (conversations_without_answers)",
    "error": null,
-   "seconds": 1.3,
+   "seconds": 1.1,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1545,7 +1545,7 @@
    ],
    "answer": "Northstar Field, Oct 5 to 11, Mayor support: Strong support 53% (184 of 345 people who answered). 7 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 0.6,
+   "seconds": 0.4,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1570,7 +1570,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220), oppose 8% (83). Support means Strong support and Lean support, and oppose means Lean oppose and Strong oppose, as Northstar Field's settings say. Every answer: Strong support 54% (579), Undecided 20% (220), Lean support 10% (111), Other 4% (44), Not voting 4% (44), Lean oppose 4% (42), Strong oppose 4% (41). Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 1.1,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1595,7 +1595,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, What's been hard: 489 people with 673 codes applied. One person can carry several, so the codes add up to more than the people. Grocery prices 302, Rent or mortgage 243, Medical bills 128. In the same dates, Northstar Field talked to 1,498 people. That isn't how many were asked: nothing is saved for a box nobody checked, so there's no percentage. (activist_codes_applied)",
    "error": null,
-   "seconds": 1.0,
+   "seconds": 0.8,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1643,7 +1643,7 @@
    ],
    "answer": "Harbor, Oct 12 to 16: 163 people answered at least one question. Mayor support: support 73% (110 of 150 people who answered), undecided 16% (24), oppose 5% (8). Mayor support, second ask: support 56% (19 of 34 people who answered), undecided 41% (14), oppose 0% (0). Most important issue: most common answer Cost of housing, 24% (37 of 153 people who answered). Vote plan: most common answer Election Day, 33% (33 of 101 supporters asked). Yard sign: yes 29% (31 of 106 supporters asked). Hardly asked by Northstar Field, so there is nothing to read in it (all offices together): Town square plan (4 people). Another 9 answers were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 107 answers by accounts not reviewed yet, across all of Northstar Field, aren't in this. 4 answers in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 0.6,
+   "seconds": 0.7,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1668,7 +1668,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered). Northstar Field, Mayor support, support by week: Sep 28 to Oct 4 61% (234 of 386), Oct 5 to 11 63% (219 of 345), Oct 12 to 16 67% (269 of 404). Up 6 points first to last, no more than chance alone could give. Northside, support by week: Sep 28 to Oct 4 69% (103 of 150), Oct 5 to 11 70% (105 of 150), Oct 12 to 16 70% (73 of 104). Up 1 point first to last, no more than chance alone could give. Eastside, support by week: Sep 28 to Oct 4 56% (65 of 117), Oct 5 to 11 60% (70 of 117), Oct 12 to 16 57% (86 of 150). Up 1 point first to last, no more than chance alone could give. Harbor, support by week: Sep 28 to Oct 4 55% (66 of 119), Oct 5 to 11 56% (44 of 78), Oct 12 to 16 73% (110 of 150). Up 18 points first to last, more than chance alone would give. Nothing here says why it changed. Each week is different people on different turf, so a change can be who was reached and not anyone changing their mind. Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 1.1,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1694,7 +1694,7 @@
    ],
    "answer": "Eastside, Oct 5 to 11, Mayor support: undecided 24% (28 of 117 people who answered). 7 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 0.6,
+   "seconds": 0.5,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1720,7 +1720,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Mayor support, second ask: support 38% (119 of 317 people who answered), undecided 52% (166), oppose 1% (4). Don't add it to the first ask. (survey_results)",
    "error": null,
-   "seconds": 1.1,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1745,7 +1745,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Vote plan: Early 19% (82 of 440 supporters asked). Vote plan: first answer Oct 5. 1 answer to Vote plan by accounts not reviewed yet, across all of Northstar Field, isn't in this. (survey_results)",
    "error": null,
-   "seconds": 1.0,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1772,7 +1772,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220), oppose 8% (83). Support means Strong support and Lean support, and oppose means Lean oppose and Strong oppose, as Northstar Field's settings say. Every answer: Strong support 54% (579), Undecided 20% (220), Lean support 10% (111), Other 4% (44), Not voting 4% (44), Lean oppose 4% (42), Strong oppose 4% (41). Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. Lakeline Canvass, Sep 28 to Oct 16, Mayor likelihood, of 598 people who answered: Undecided 38% (228), Extremely likely 28% (169), Somewhat likely 17% (99), Extremely unlikely 9% (56), Somewhat unlikely 8% (46). (survey_results)",
    "error": null,
-   "seconds": 1.8,
+   "seconds": 1.6,
    "steps": 3,
    "usage": {},
    "trial": 0
@@ -1825,7 +1825,7 @@
    ],
    "answer": "Harbor, Oct 5 to 11: 59% (81 of 137 conversations) have a survey answer. - Ben C., Harbor: 46 conversations, none with a survey answer. 4 of those with no answer have a code (Spanish speaker needed 4). The other 2 people with 30 or more conversations each have a survey answer for 83% to 93% of theirs. Too few conversations to read much into: Kofi A. (15). This is what was recorded and not why, so it's something to look at and not a finding. (conversations_without_answers)",
    "error": null,
-   "seconds": 0.7,
+   "seconds": 0.6,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1896,7 +1896,7 @@
    ],
    "answer": "The data doesn't say why. Harbor, Sep 28 to Oct 16, Mayor support: support 64% (213 of 335 people who answered). Harbor, Mayor support, support by week: Sep 28 to Oct 4 55% (66 of 119), Oct 5 to 11 56% (44 of 78), Oct 12 to 16 73% (110 of 150). Up 18 points first to last, more than chance alone would give. Nothing here says why it changed. Each week is different people on different turf, so a change can be who was reached and not anyone changing their mind. Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 0.9,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -1975,7 +1975,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, code Renter: 253 people, applied 255 times. I can't give a percent of people asked. (activist_codes_applied)",
    "error": null,
-   "seconds": 0.8,
+   "seconds": 0.9,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -2025,7 +2025,7 @@
    ],
    "answer": "The data doesn't say why. Northstar Field, Sep 28 to Oct 16, Mayor support: support 64% (690 of 1,081 people who answered). - Northside: support 70% (268 of 382 people) - Eastside: support 57% (209 of 364 people) - Harbor: support 64% (213 of 335 people) Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 0.9,
+   "seconds": 1.2,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -2100,7 +2100,7 @@
    ],
    "answer": "Harbor, Sep 28 to Oct 16, Mayor support: undecided 20% (67 of 335 people who answered). Harbor, Mayor support, undecided by week: Sep 28 to Oct 4 22% (26 of 119), Oct 5 to 11 23% (18 of 78), Oct 12 to 16 16% (24 of 150). Down 6 points first to last, no more than chance alone could give. Nothing here says why it changed. Each week is different people on different turf, so a change can be who was reached and not anyone changing their mind. Another 9 answers to Mayor support were recorded by the same accounts away from a door (a call, a hand entry or an upload), and aren't in this. 35 answers to Mayor support by accounts not reviewed yet, across all of Northstar Field, aren't in this. 11 answers to Mayor support in the whole committee don't show who recorded them, so they are in no program's count. (survey_results)",
    "error": null,
-   "seconds": 0.9,
+   "seconds": 1.1,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -2125,7 +2125,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Mayor support, second ask: support 38% (119 of 317 people who answered), undecided 52% (166), oppose 1% (4). Support means Strong support and Lean support, and oppose means Lean oppose and Strong oppose, as Northstar Field's settings say. - Northside: support 42% (42 of 99 people), undecided 47% (47), oppose 1% (1) - Eastside: support 33% (40 of 123 people), undecided 59% (72), oppose 2% (3) - Harbor: support 39% (37 of 95 people), undecided 49% (47), oppose 0% (0) Of the 220 people undecided on Mayor support, 180 were asked again the same day: 27 moved to support (15%), 4 moved to oppose, 149 stayed undecided and 0 went elsewhere. (survey_results)",
    "error": null,
-   "seconds": 0.9,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -2150,7 +2150,7 @@
    ],
    "answer": "Northstar Field, Sep 28 to Oct 16, Yard sign, of 655 supporters asked: No 67% (438), Yes 33% (217). - Northside: Yes 36% (91 of 253 people) - Eastside: Yes 29% (60 of 204 people) - Harbor: Yes 33% (66 of 198 people) 1 answer to Yard sign by accounts not reviewed yet, across all of Northstar Field, isn't in this. (survey_results)",
    "error": null,
-   "seconds": 0.8,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
@@ -2175,7 +2175,7 @@
    ],
    "answer": "Harbor, Sep 28 to Oct 16, code Medical bills: 42 people. In the same dates, Harbor talked to 519 people. That isn't how many were asked: nothing is saved for a box nobody checked, so there's no percentage. (activist_codes_applied)",
    "error": null,
-   "seconds": 0.8,
+   "seconds": 1.0,
    "steps": 2,
    "usage": {},
    "trial": 0
