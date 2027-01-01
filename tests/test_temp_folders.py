@@ -83,3 +83,21 @@ def test_the_next_run_removes_a_killed_runs_folder_and_no_other(tmp_path):
     with _hold(live):
         remove_dead_runs(tmp_path)
         assert not dead.exists() and live.exists() and other.exists()
+
+
+def test_a_run_that_is_just_starting_is_left_alone(tmp_path, monkeypatch):
+    folder, rename, seen = tmp_path / "ngpvan-mcp-tests-new", os.rename, []
+    folder.mkdir()
+
+    def another_run_starts(*names):
+        remove_dead_runs(tmp_path)                    # just before the mark gets its name, and just after
+        seen.append(sorted(x.name for x in folder.iterdir()))
+        rename(*names)
+        remove_dead_runs(tmp_path)
+        seen.append(sorted(x.name for x in folder.iterdir()))
+
+    monkeypatch.setattr(os, "rename", another_run_starts)
+    with _hold(folder):
+        assert seen == [["starting"], ["alive"]]
+    remove_dead_runs(tmp_path)
+    assert not folder.exists()                        # its process is gone

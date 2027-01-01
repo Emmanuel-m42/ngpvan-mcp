@@ -46,8 +46,9 @@ def _run_folder(config) -> Path:
 
 def _hold(folder: Path):
     """Marks a run's folder as in use, for as long as this process lives: the lock goes with it, however it ends."""
-    held = open(folder / "alive", "w")
+    held = open(folder / "starting", "w")
     fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.rename(folder / "starting", folder / "alive")      # locked before it has the name other runs look for
     return held
 
 
