@@ -27,6 +27,8 @@ TURNOVER = ("Nothing here says why it changed. Each week is different people on 
             "reached and not anyone changing their mind.")
 LOOK = "This is what was recorded and not why, so it's something to look at and not a finding."
 NO_OFFICE, NO_PRECINCT, NOT_LOOKED_UP = an.NO_OFFICE, "no precinct in VAN", "a precinct not looked up"
+NO_LISTS = "no precinct list set"           # the settings give the program none, so nobody's precinct is used
+NOWHERE = (NO_PRECINCT, NOT_LOOKED_UP, NO_LISTS)
 Pick = Callable[[Said], bool]
 
 
@@ -150,7 +152,7 @@ class _Ask:
     def group_key(self, by: str, s: Said) -> Any:
         # People with no precinct stay with their own office, so there is a group of them for each one.
         return {"office": s.office, "person": (s.person or {}).get("person_id"),
-                "precinct": (s.precinct or (NO_PRECINCT if s.looked_up else NOT_LOOKED_UP), s.office),
+                "precinct": (s.precinct or (NO_LISTS if not self.p.precincts else NO_PRECINCT if s.looked_up else NOT_LOOKED_UP), s.office),
                 "week": an.monday(s.day)}[by]
 
     def group_head(self, by: str, key: Any, s: Said) -> dict[str, Any]:
@@ -162,7 +164,7 @@ class _Ask:
 
 
 def _precinct(g: dict[str, Any], people: str = "") -> str:
-    return f"{people}{g['precinct']}" if g["precinct"] in (NO_PRECINCT, NOT_LOOKED_UP) else f"Precinct {g['precinct']}"
+    return f"{people}{g['precinct']}" if g["precinct"] in NOWHERE else f"Precinct {g['precinct']}"
 
 
 def _office(name: str) -> str:
@@ -441,7 +443,8 @@ def _group_rows(ask: _Ask, q: Named, rows: list[Said], by: str, measures: list[t
         out.append(one)
     if by == "office":
         return out
-    first = measures[0][0] if measures else None
+    # Canvassers go by how many people they talked to, never by what those people said.
+    first = measures[0][0] if measures and by != "person" else None
     return sorted(out, key=lambda g: (-(g[first]["people"] if first else 0), -g["people_who_answered"], [str(x) for x in list(g.values())[:2]]))
 
 
@@ -806,7 +809,7 @@ async def activist_codes_applied(tb: Toolbox, start_date: str, end_date: str | N
     result = ask.head() | {"answer_lines": lines, "counted": counted}
     if by != "none" and rows:
         result["groups"] = _code_groups(ask, rows, by)
-        lines[1:1] = _code_group_lines(result["groups"], by)
+        lines[1:1] = _code_group_lines(result["groups"], by) + _shared_line(rows, by)
     lines += ask.waiting_line(rows)
     if away := [s for s in ask.here(said) if s.bucket == "away_from_door"]:
         counted["applied_away_from_a_door"] = _code_tally(away)
@@ -846,6 +849,19 @@ def _code_groups(ask: _Ask, rows: list[Said], by: str) -> list[dict[str, Any]]:
     return out if by == "office" else sorted(out, key=lambda g: (-g["people"], [str(x) for x in list(g.values())[:2]]))
 
 
+def _shared_line(rows: list[Said], by: str) -> list[str]:
+    """Said when a group has codes somebody else applied, so they aren't read as all its own."""
+    if by not in ("person", "office"):
+        return []
+    from_: dict[Any, set[Any]] = defaultdict(set)
+    for s in rows:
+        from_[s.voter].add(s.person["person_id"] if by == "person" else s.office)
+    n = sum(len(x) > 1 for x in from_.values())
+    who, latest = ("canvasser", "whoever applied the latest one") if by == "person" else ("office", "the office of the latest one")
+    return [f"{plural(n, 'person', 'people')} {'has' if n == 1 else 'have'} codes from more than one {who}. Each is counted once, with all "
+            f"their codes, under {latest}."] if n else []
+
+
 def _code_group_lines(groups: list[dict[str, Any]], by: str, show: int = 8) -> list[str]:
     lines = []
     for g in groups[:show]:
@@ -874,7 +890,8 @@ async def conversations_without_answers(tb: Toolbox, start_date: str, end_date: 
     kept = tb.store.recorded_with
     answers = an.recorded_in(talks, heard.said, ask.doors, kept(SURVEY, ask.start, ask.end))
     codes_loaded = bool(tb.store.answer_pull(CODES)["ok"])
-    codes = an.recorded_in(talks, ask.hear(CODES).said, ask.doors, kept(CODES, ask.start, ask.end)) if codes_loaded else {}
+    said_codes = ask.hear(CODES).said if codes_loaded else []
+    codes = an.recorded_in(talks, said_codes, ask.doors, kept(CODES, ask.start, ask.end)) if codes_loaded else {}
     has = {cid: (q.id in got if q else bool(got)) for cid, got in answers.items()}
     people: dict[int, list[Any]] = defaultdict(list)
     for a in talks:
@@ -934,12 +951,15 @@ async def conversations_without_answers(tb: Toolbox, start_date: str, end_date: 
                      f"or at which of the conversations with the same person that day, so {'it is' if several == 1 else 'they are'} in none of them.")
     if waiting := sum(a.placement == pc.NOT_LOOKED_UP for a in talks):
         lines.append(pc.waiting_words(waiting, "conversation"))
+    blank = [s for s in ask.here(heard.said) if s.bucket == an.BLANK and (q is None or s.row["question_id"] in (None, q.id))]
+    lines += ask.blank_line(blank, "answer") + ask.blank_line(said_codes, "code")
     lines += ask.undated_line(undated, "answer", to)
     return ask.head() | {
         "answer_lines": lines, "counted": counted, "people": rows,
         "note": "Conversations are counted doors where someone was reached. An answer is looked for in the same conversation. " + LOOK,
         "left_out": {"doors_that_do_not_count": "program_results has them"}
-        | {k: v for k, v in (("answers_that_fit_several_conversations", several), ("answers_with_no_date", undated),
+        | {k: v for k, v in (("answers_that_fit_several_conversations", several), ("answers_with_a_blank", len(blank)),
+                             ("answers_with_no_date", undated),
                              ("codes_with_no_date", undated_codes)) if v},
         } | ask.tail(*((SURVEY, CODES) if codes_loaded else (SURVEY,)))
 
@@ -980,6 +1000,10 @@ async def compare_canvassers(tb: Toolbox, start_date: str, end_date: str | None 
     apart = sorted((x for x in everyone if x["standing"] == APART), key=lambda x: -max(abs(x[w]["points_from_the_rest"] or 0) for w, _ in measures))
     others = sorted((x for x in everyone if x["standing"] != APART), key=lambda x: (x["office"], -x["people_who_answered"]))
     alone, small, nobody = ([x for x in others if x["standing"] == word] for word in (ALONE, SMALL, NOBODY))
+    # Plenty of people on both sides, and too few behind the gap to tell it from chance: hardly anyone gave that answer, or hardly
+    # anyone gave another.
+    rare = [x for x in alone if x["people_who_answered"] >= FEW and x["rest_who_answered"] >= FEW]
+    alone = [x for x in alone if x not in rare]
     # Somebody's answers can be from two offices, when the voters' precincts say so. They are still one canvasser.
     who = {x["person_id"] for x in apart}
     usual = {x["person_id"] for x in others if x["standing"] == USUAL} - who
@@ -996,7 +1020,9 @@ async def compare_canvassers(tb: Toolbox, start_date: str, end_date: str | None 
         elif split:
             first = f"the canvassers in {pc.and_([o for o, _ in split])} differ, and nothing shows whose answers are unusual."
         elif usual:
-            first = f"{'of those who can be compared, ' if alone or nobody else ''}nobody's answers stand apart from the rest of the same office."
+            first = f"{'of those who can be compared, ' if alone or rare or nobody else ''}nobody's answers stand apart from the rest of the same office."
+        elif rare:
+            first = "nobody can be compared. The gaps between them rest on too few people to rule out chance."
         else:
             first = f"nobody can be compared. That takes answers from {FEW} people, and from {FEW} more by others in the same office."
         lines = [head + first]
@@ -1016,6 +1042,8 @@ async def compare_canvassers(tb: Toolbox, start_date: str, end_date: str | None 
     to, undated = f" to {q.name}", ask.undated(SURVEY, {q.id})
     if alone:
         lines.append(f"Too few answers to compare them with the rest of their office: {with_n(alone)}.")
+    if rare:
+        lines.append(f"A gap to the rest of their office that rests on too few people to rule out chance: {with_n(rare)}.")
     if nobody:
         lines.append(f"In no office yet, so there is nobody to compare them with: {with_n(nobody)}.")
     if small:

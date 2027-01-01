@@ -261,7 +261,7 @@ async def test_canvassers_are_not_ranked_by_their_answers(server):
         most = sorted(x["groups"], key=lambda g: -g["people_who_answered"])
         at = [text.index(f"{g['person']}, {g['office']}") for g in most]
         assert at == sorted(at) and "ighest" not in text and "Most people first." in text
-    assert most != x["groups"]      # the tool lists the one with the most supporters first
+    assert most == x["groups"]        # the tool lists them the same way
 
 
 async def test_weeks_only_call_a_change_when_the_tool_does(server):
@@ -696,6 +696,20 @@ async def test_a_change_with_too_few_people_to_say_isnt_called_unclear(server):
     assert in_sight(chart(SURVEY, x)).startswith("Strong oppose: too few people to say if it changed ")
 
 
+async def test_no_change_among_too_few_people_says_so(server):
+    """Found in review: a change of 0 points from a handful of people read "no change", which sounds sure."""
+    _, x = await call(server, *CHARTED["weeks"])
+    for m in x["weeks"]:
+        for s in m["series"]:
+            s["change_in_points_first_to_last"], s["first_to_last"] = 0, "too few people to say"
+    support = lambda: re.findall(r"Support no change(?: \([^)]*\))?", in_sight(chart(SURVEY, x)))  # noqa: E731
+    assert support() == ["Support no change (too few people to say)"] * len(x["weeks"][0]["series"])
+    for m in x["weeks"]:
+        for s in m["series"]:
+            s["first_to_last"] = "no more than chance alone could give"
+    assert support() == ["Support no change"] * len(x["weeks"][0]["series"])
+
+
 @pytest.mark.parametrize("by", ["office", "precinct", "week"])
 async def test_answers_level_at_the_top_are_named_together_when_split(server, by):
     """Found in review: split by office, one of two answers level at 20% was the only one in the headline."""
@@ -728,6 +742,15 @@ async def test_a_faded_question_in_the_list_of_all_of_them_has_a_note(server):
     assert any(0 < n < FEW for n in asked) and "Faded ones have under 30 people" in in_sight(chart(SURVEY, x))
     _, x = await call(server, SURVEY, ALL)
     assert all(q["people_who_answered"] >= FEW for q in x["counted"]["questions"]) and "Faded" not in chart(SURVEY, x).html
+
+
+async def test_a_question_whose_answers_dont_add_up_is_not_drawn(server):
+    """Found in review: with an answer missing from one question's list, its ring would have a gap."""
+    _, x = await call(server, SURVEY, ALL)
+    q = next(q for q in x["counted"]["questions"] if q["question"] == "Most important issue")
+    assert chart(SURVEY, x) and sum(q["answers"].values()) == q["people_who_answered"]
+    q["answers"].popitem()
+    assert chart(SURVEY, x) is None
 
 
 async def test_weeks_when_nobody_answered_are_said_and_make_no_claim_about_a_change(server):
