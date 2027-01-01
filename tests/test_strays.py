@@ -122,7 +122,7 @@ async def _pull(fake: FakeVan, store: Store, **kw) -> object:
 
 
 def _fake(**kw) -> FakeVan:
-    return FakeVan(rb.committee_data(), now="2026-10-07T18:00:00Z", **kw)
+    return FakeVan(now="2026-10-07T18:00:00Z", **kw)
 
 
 async def test_the_pull_keeps_only_the_precinct_and_asks_once(tmp_path):
@@ -161,7 +161,7 @@ def test_a_precinct_is_read_from_any_shape_it_may_come_in(districts, want):
 
 async def test_a_list_made_later_on_the_day_of_a_pull_is_fetched_by_the_next(tmp_path):
     store = Store(tmp_path / "a.sqlite")
-    fake = FakeVan(rb.committee_data(), now="2026-10-06T15:00:00Z")
+    fake = FakeVan(now="2026-10-06T15:00:00Z")
     made = [e["minivanExportId"] for e in rb.committee_data()["minivanExports"] if e["dateCreated"][:10] == "2026-10-06"]
     for _ in range(2):
         await Puller(make_van(fake), store, PullSettings(poll_seconds=0), download=make_download(fake), sleep=no_sleep,

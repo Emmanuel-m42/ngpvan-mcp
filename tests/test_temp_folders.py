@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -101,3 +102,39 @@ def test_a_run_that_is_just_starting_is_left_alone(tmp_path, monkeypatch):
         assert seen == [["starting"], ["alive"]]
     remove_dead_runs(tmp_path)
     assert not folder.exists()                        # its process is gone
+
+
+def test_two_workers_build_each_demo_state_once(tmp_path):
+    """A real run of two workers that both need the same states, with this suite's conftest and a stand in for the pull."""
+    (tmp_path / "stand_in.py").write_text(f"""
+import os, time
+from pathlib import Path
+from ngpvan_mcp.demo import build
+
+def one(state):
+    with open({str(tmp_path / "built")!r}, "a") as built:
+        built.write(state + "\\n")
+    time.sleep(0.5)                       # long enough for the other worker to ask as well
+    made = Path({str(tmp_path)!r}, f"{{state}}-{{os.getpid()}}")
+    made.write_text(state)
+    return made
+
+build._template = one
+""")
+    (tmp_path / "test_both.py").write_text("""
+import pytest
+from ngpvan_mcp.demo import build
+
+@pytest.mark.parametrize("state", ["fresh", "standard"])
+def test_it(state):
+    assert build._template(state).read_text() == state
+""")
+    # Settings of its own: with /dev/null for them, pytest takes /dev for the top and looks through it, which a sandbox can refuse.
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    root = Path(__file__).parent.parent
+    run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-c", str(tmp_path / "pytest.ini"), "-p", "stand_in", "-p",
+                          "tests.conftest", "-n", "2", "--dist", "each", str(tmp_path / "test_both.py")], capture_output=True,
+                         text=True, timeout=120, cwd=tmp_path, env={k: v for k, v in os.environ.items() if "PYTEST" not in k}
+                         | {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(root)]), "TMPDIR": str(tmp_path)})
+    assert "4 passed" in run.stdout, run.stdout + run.stderr
+    assert sorted((tmp_path / "built").read_text().split()) == ["fresh", "standard"]

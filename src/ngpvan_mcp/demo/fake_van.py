@@ -73,7 +73,7 @@ class FakeVan:
                  polls_to_complete: int = 2, rate_limit_every: int = 0, columns: list[str] | None = None,
                  fail_jobs: bool = False, canvasser_id_offset: int = 0, no_districts: bool = False,
                  hidden: tuple[str, ...] = (), not_granted: tuple[str, ...] = (), no_names: bool = False) -> None:
-        self.data = copy.deepcopy(data if data is not None else riverbend.committee_data())
+        self.data = copy.deepcopy(data) if data is not None else riverbend.committee_data()
         self.now = now
         self.polls_to_complete = polls_to_complete
         self.rate_limit_every = rate_limit_every
