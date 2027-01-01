@@ -160,6 +160,11 @@ class Draft:
     roles: dict[int, str] = field(default_factory=dict)
 
 
+# doors that don't count until somebody answers for the account, by why
+WAITING = {"unreviewed": "walks with your people, not reviewed yet", "held_new": "new, matched your rule, waiting for you",
+           "contested": "another program's rule matches too", "maybe": "marked maybe"}
+
+
 class Flow:
     def __init__(self, rv: Review) -> None:
         self.rv = rv
@@ -339,7 +344,7 @@ class Flow:
 
     def _account_pages(self, p: Program, picked: str | None = None) -> str:
         """How an account gets here: made on its office's page, on the roster, counted. Then each office's page, with
-        what the record has for it. With an office picked, only its page. This tool makes none."""
+        what the record has for it. With an office picked, the same for that one. This tool makes none."""
         steps = "".join(f"<li><b>{i}. {a}</b>{b}</li>" for i, (a, b) in enumerate((
             ("Made", "An organizer types a name on their office's account page."),
             ("On the roster", "The new account shows up here with its office."),
@@ -352,16 +357,15 @@ class Flow:
             url = p.account_pages.get(office)
             rows.append(f"<div class=rvrow{wear(p, office)}><div class=rvwho><b>{_e(office)}</b><small>{said}</small></div>"
                         + (page_link(url, f"Open {office}'s account page") if url else "") + "</div>")
-        if picked:
-            return f"<div class=\"box how\">{''.join(rows)}</div>"
-        demo = next(iter(p.account_pages.values()), None) if self.store.demo_today else None
+        demo = (p.account_pages.get(picked) if picked else next(iter(p.account_pages.values()), None)) if self.store.demo_today else None
         see = (f'<div class=see><a target=_blank rel=noopener href="{_e(demo)}"><img src="/static/accounts.webp" width=1116 '
                'height=748 alt="The demo account maker: type each new canvasser\'s name, press the button, then hand out '
                'their login and password"></a><div>'
                + page_link(demo, "Click here to see a demo of a tool that creates canvasser accounts automatically")
                + "<small>It has its own made up program, so an account you make there won't show up here.</small></div></div>"
                if demo else "")
-        return (f"<div class=\"box how\"><h3>Canvasser accounts are made on each office's page</h3><ol class=flow>{steps}</ol>"
+        head = f"{_e(picked)}'s canvasser accounts are made on its own page" if picked else "Canvasser accounts are made on each office's page"
+        return (f"<div class=\"box how\"><h3>{head}</h3><ol class=flow>{steps}</ol>"
                 f"{''.join(rows)}{see}</div>")
 
     def _find(self, n: int, p: Program, fx: Facts, q: dict[str, list[str]], office: str | None = None) -> str:
@@ -628,12 +632,24 @@ class Flow:
         return self.rv.page(f"{p.name}: results", body, n, (q.get("msg") or [None])[0], tab="results",
                             offices=self.offices(n, p, "results", picked, fx))
 
+    def doors(self, p: Program) -> tuple[dict[str, Any], list[r.Attributed]]:
+        """The first and last day in the data, and every door Results tells about, whichever office is picked: the ones
+        that count, the ones out of target precinct, and the ones waiting on an answer."""
+        def count() -> tuple[dict[str, Any], list[r.Attributed]]:
+            span = self.store.one("SELECT min(canvass_date) AS a, max(canvass_date) AS b FROM contacts WHERE committee_id = ?",
+                                  p.committee_id) or {}
+            told = {pc.OUT_BUCKET, *WAITING}
+            out = [a for a in r.Counter(self.store, self.rv.programs).classify(p.name, span["a"], span["b"])
+                   if a.door and (a.counted or a.bucket in told)]
+            for a in out:                   # kept for as long as the data stands, so only what Results reads
+                a.row = {k: a.row[k] for k in ("canvassed_by", "canvass_date")}
+            return span, out
+        return self.rv.kept(("doors", p.name), count)
+
     def _results(self, n: int, p: Program, fx: Facts, picked: str | None) -> str:
         st = self.store
-        span = st.one("SELECT min(canvass_date) AS a, max(canvass_date) AS b FROM contacts WHERE committee_id = ?",
-                      p.committee_id)
-        attrs = r.Counter(st, self.rv.programs).classify(p.name, span["a"], span["b"])
-        counted = [a for a in attrs if a.counted and a.door and (picked is None or a.office == picked)]
+        span, attrs = self.doors(p)
+        counted = [a for a in attrs if a.counted and (picked is None or a.office == picked)]
         offices = [picked] if picked else list(p.offices) + (["no office"] if any(not a.office for a in counted) else [])
         by: dict[str, Tally] = defaultdict(Tally)
         for a in counted:
@@ -661,7 +677,7 @@ class Flow:
         apart: dict[str, list[r.Attributed]] = defaultdict(list)
         no_office: set[int] = set()
         for a in attrs:
-            if a.door and a.bucket in ("unreviewed", "held_new", "contested", "maybe"):
+            if a.bucket in WAITING:
                 theirs = likely.get(a.row["canvassed_by"])
                 if picked in (None, theirs):
                     apart[a.bucket].append(a)
@@ -675,11 +691,9 @@ class Flow:
                                   "door out of target precinct, by someone with no office yet,",
                                   "doors out of target precinct, by people with no office yet,"))
         out.insert(0, warned + flags + left + ("<h3>Results</h3>" if warned or flags else ""))
-        words = {"unreviewed": "walks with your people, not reviewed yet", "held_new": "new, matched your rule, waiting for you",
-                 "contested": "another program's rule matches too", "maybe": "marked maybe"}
         if apart:
             items = "".join(f"<li><b>{len(v):,}</b> doors by {plural(len({a.row['canvassed_by'] for a in v}), 'account')}: "
-                            f"{_e(words[k])}</li>" for k, v in apart.items())
+                            f"{_e(WAITING[k])}</li>" for k, v in apart.items())
             out.append(f"<h3>Not counted</h3><ul>{items}</ul>")
         elif not flags and not left:
             out.append("<p class=muted>Nothing is waiting on an answer.</p>")

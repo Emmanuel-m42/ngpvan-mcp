@@ -32,7 +32,7 @@ from typing import Any
 from .names import plain, plural, same
 from .names import same_key as _key
 from .precincts import NOT_LOOKED_UP, OUT_BUCKET, day_words
-from .programs import Program
+from .programs import MEANS, Program
 from .roster import Attributed, Counter
 from .store import CODES, SURVEY, Store
 
@@ -303,7 +303,7 @@ class Names:
         return bool(self.p.survey.second_ask) and q.is_(self.p.survey.second_ask)
 
     def meaning(self, q: Named, word: str) -> set[int]:
-        """The answers to `q` the settings say mean support, or undecided. Empty for any other question."""
+        """The answers to `q` the settings say mean one of `MEANS`. Empty for any other question."""
         if not (self.is_support_question(q) or self.is_second_ask(q)):
             return set()
         return {a.id for a in self.answers[q.id].values() if any(a.is_(x) for x in getattr(self.p.survey, word))}
@@ -311,7 +311,7 @@ class Names:
     def both_meanings(self) -> str | None:
         """An answer the settings put in two lists, by its name in one and its number in the other, so nobody can say which."""
         for q in self.questions.values():
-            lists = {word: self.meaning(q, word) for word in ("support", "undecided")}
+            lists = {word: self.meaning(q, word) for word in MEANS}
             for (one, a), (other, b) in combinations(lists.items(), 2):
                 for i in sorted(a & b):
                     return f"{self.answer(q.id, i).name} on {q.name} as both {one} and {other}"

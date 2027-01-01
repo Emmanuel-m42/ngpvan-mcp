@@ -53,6 +53,24 @@ async def test_one_persons_doors_are_told_by_the_office_that_got_them(tb):
     assert (await _one(tb, "Lena", office="Harbor"))["counted"]["doors"] == 83          # an office named beside them hides nothing
 
 
+async def test_someone_whose_doors_are_in_no_office_yet_isnt_said_to_count_for_none(programs):
+    """Found in review: where a name rule says whose an account is, "They count for None."."""
+    store = Store(demo_store_path("rule"))
+    try:
+        tb = Toolbox(store=store, programs=programs, config=Config(audit_log=None, names="initial"))
+        x = await _one(tb, "Priya")
+        assert x["answer_lines"][1] == "75 count for Northside and 1 counts for no office yet."
+        assert x["counted"]["for_office"] == {"Northside": 75, "no office yet": 1}
+        with store.db as db:        # VAN has no precinct for anyone they talked to that day
+            db.execute("UPDATE voter_precincts SET precinct = NULL WHERE van_id IN (SELECT van_id FROM contacts WHERE canvassed_by = ? "
+                       "AND canvass_date = ?)", (x["van_user_ids"][0], DAY))
+        x = await _one(tb, "Priya")
+        assert x["answer_lines"][:2] == ["Priya S. on Oct 15: 76 doors, 5 contacts (6.6%).", "They count for no office yet."]
+        assert x["counted"]["for_office"] == {"no office yet": 76} and "None" not in json.dumps(x)
+    finally:
+        store.close()
+
+
 async def test_a_person_with_doors_out_of_target_has_their_lists_warning_and_no_other(tb):
     x = await _one(tb, "Theo Brandt")
     assert x["answer_lines"] == ["Theo B. on Oct 15: no doors counted.",

@@ -73,7 +73,7 @@ A door is more than a knock. The canvasser asks questions and saves the answers:
 most to them, whether they want a yard sign. The system loads those too, and counts them the same way: the account
 says whose they are, and the precinct says which office.
 
-> Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220).
+> Mayor support: support 64% (690 of 1,081 people who answered), undecided 20% (220), oppose 8% (83).
 
 Every percentage says how many people it's out of, because each question goes to different people. Only supporters
 are asked about a yard sign, so "33% said yes" means 33% of the supporters who answered, not of everyone.

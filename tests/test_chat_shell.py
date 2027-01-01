@@ -17,7 +17,7 @@ from ngpvan_mcp.store import Store
 
 from .test_chat import Held, _until
 
-SIZES = [(390, 664), (390, 844), (700, 800), (844, 340)]
+SIZES = [(390, 664), (390, 844), (700, 800), (844, 340), (386, 547), (669, 747)]   # the last two: a folding iPhone, closed and open
 SHORT, LONG = "Who's behind pace this week?", "How did Eastside do yesterday?"   # the second brings the review card
 # A visual viewport the test can set, in place of the browser's own.
 FAKE_VV = """(() => { const v = new EventTarget(); v.offsetTop = 0; v.scale = 1; v.kb = 0; v.w = 0;
@@ -175,6 +175,25 @@ def test_the_shell_follows_a_simulated_keyboard(webkit, base):
     pg.close()
 
 
+@pytest.mark.parametrize(("rests", "moved"), [(-16, False), (0, False), (40, True)])
+def test_a_page_resting_above_0_is_left_there(webkit, base, rests, moved):
+    """A phone's browser may rest a page above 0 to clear its toolbar; pulling it to 0 would hide the header under it."""
+    pg = webkit.new_page(viewport={"width": 667, "height": 747})
+    pg.add_init_script("window.moves = []; window.scrollTo = (...a) => moves.push(a);"
+                       f"Object.defineProperty(window, 'scrollY', {{get: () => {rests}}})")
+    pg.goto(base + "/p/0")
+    pg.click("nav.tabs a[data-tab=roster]")
+    pg.wait_for_selector("main.roster")
+    pg.evaluate("moves.length = 0")
+    pg.click("nav.tabs a[data-tab=chat]")
+    pg.wait_for_selector("#list")
+    pg.evaluate("visualViewport.dispatchEvent(new Event('resize'))")
+    pg.wait_for_timeout(500)
+    moves = pg.evaluate("moves")
+    assert bool(moves) == moved and all(m == [0, 0] for m in moves), moves
+    pg.close()
+
+
 # -- a dropped reply -------------------------------------------------------------
 
 
@@ -295,13 +314,34 @@ def test_a_confirm_whose_reply_is_lost_shows_as_saved(webkit, base, review):
     pg.close()
 
 
-@pytest.mark.parametrize("width", [390, 700])
-def test_the_tab_strip_reaches_both_edges(webkit, base, width):
+@pytest.mark.parametrize("width,across", [(386, 1), (669, 2), (1440, 2)])
+def test_a_chart_gets_the_whole_column(webkit, base, width, across):
     pg = webkit.new_page(viewport={"width": width, "height": 800})
-    for path in ("/p/0/roster", "/p/0/results"):
+    pg.goto(base + "/p/0")
+    _ask(pg, "What are people saying at the doors?")
+    log, msg, pie, table = (pg.locator(s).first.bounding_box() for s in ("#log", ".msg.charted", ".chart .pie svg", ".chart .pie table"))
+    assert msg["width"] == pytest.approx(min(log["width"], 680), abs=1)
+    cards = [c.bounding_box() for c in pg.locator(".chart .cards > .pc").all()]
+    assert sum(abs(c["y"] - cards[0]["y"]) < 1 for c in cards) == across
+    if across == 1:                                                  # one card across has room for the pie beside its table
+        assert pie["x"] + pie["width"] <= table["x"] and pie["y"] < table["y"] + table["height"]
+    assert pg.evaluate("document.documentElement.scrollWidth") == width
+    pg.close()
+
+
+@pytest.mark.parametrize("width", [386, 390, 669, 783, 1440])
+def test_the_picked_tab_opens_into_the_offices_it_holds(webkit, base, width):
+    """One outline around both levels: the picked page's tab covers the line over the offices, so the two read as one shape."""
+    pg = webkit.new_page(viewport={"width": width, "height": 800})
+    for path in ("/p/0/roster", "/p/0/results", "/p/0/results?office=Harbor"):
         pg.goto(base + path)
-        box = pg.locator(".otabs").bounding_box()
-        assert box["x"] == 0 and box["width"] == width, (path, box)
+        tab, row, top = (pg.locator(s).bounding_box() for s in ("nav.tabs a.on", ".otabs", "header .top"))
+        assert row["x"] == top["x"] + pg.evaluate("parseFloat(getComputedStyle(document.querySelector('header .top')).paddingLeft)")
+        assert row["x"] + 12 < tab["x"] and tab["x"] + tab["width"] < row["x"] + row["width"] - 12, (path, tab, row)
+        assert tab["y"] + tab["height"] == row["y"] + 2, (path, tab, row)
+        over = "([x, y]) => document.elementFromPoint(x, y).closest('nav.tabs a') !== null"
+        assert pg.evaluate(over, [tab["x"] + tab["width"] / 2, row["y"] + 1]) and not pg.evaluate(over, [row["x"] + 40, row["y"] + 1])
+        assert pg.evaluate("(e => e.scrollWidth <= e.clientWidth)(document.querySelector('.otabs'))"), (path, width)   # four offices fit
     pg.close()
 
 
@@ -317,7 +357,7 @@ def test_every_tab_is_one_centered_column_on_a_wide_screen(webkit, base, width):
     for path in ("/p/0", "/p/0/roster", "/p/0/results"):
         pg.goto(base + path)
         e = pg.evaluate(EDGES)
-        assert e["header .top b"][0] == side and e["nav.tabs a"][2] == 0, (path, e)
+        assert e["header .top b"][0] == side and e["nav.tabs a"][2] == 6, (path, e)
         assert pg.evaluate("document.documentElement.scrollWidth") == width
         if path == "/p/0":
             assert e["#log"][:2] == [side, width - side], e

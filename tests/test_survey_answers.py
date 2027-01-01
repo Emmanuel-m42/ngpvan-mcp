@@ -137,13 +137,14 @@ def test_every_trap_is_left_out_for_its_own_reason(tb):
 async def test_support_over_the_people_who_answered_that_question(tb):
     x = await ask(tb, question="mayor support")
     rows = tr.answers(ra.SUPPORT)
-    k, u, n = tr.gave(rows, tr.SUPPORTS), tr.gave(rows, tr.UNSURE), len(rows)
+    k, u, o, n = tr.gave(rows, tr.SUPPORTS), tr.gave(rows, tr.UNSURE), tr.gave(rows, tr.AGAINST), len(rows)
     c = x["counted"]
-    assert (c["people_who_answered"], c["support"]["people"], c["undecided"]["people"]) == (n, k, u)
+    assert (c["people_who_answered"], c["support"]["people"], c["undecided"]["people"], c["oppose"]["people"]) == (n, k, u, o)
     assert {a["van_name"]: a["people"] for a in c["answers"]} == Counter(r["_answer"] for r in rows)
     assert x["answer_lines"][0] == (f"Northstar Field, Sep 28 to Oct 16, Mayor support: support {tr.pct(k, n)}% ({k} of {n:,} people "
-                                    f"who answered), undecided {tr.pct(u, n)}% ({u}).")
-    assert "Strong support and Lean support, as Northstar Field's settings say" in _lines(x)
+                                    f"who answered), undecided {tr.pct(u, n)}% ({u}), oppose {tr.pct(o, n)}% ({o}).")
+    assert ("Support means Strong support and Lean support, and oppose means Lean oppose and Strong oppose, as Northstar Field's "
+            "settings say.") in x["answer_lines"]
     assert "first ask" in x["note"] and "never added" in x["note"]
 
 
@@ -179,6 +180,28 @@ async def test_an_office_alone_is_its_part_of_the_program(tb):
     for office in rb.TARGET:
         x = await ask(tb, question="Mayor support", office=office)
         assert x["counted"]["people_who_answered"] == groups[office]["people_who_answered"]
+
+
+@pytest.mark.parametrize("word", ["oppose", "opposed", "Opposition", "opponents"])
+async def test_opposition_is_what_the_settings_say_it_is(tb, word):
+    rows = tr.answers(ra.SUPPORT)
+    x = await ask(tb, answer=word, group_by="office")
+    assert x["counted"]["asked_about"]["people"] == tr.gave(rows, tr.AGAINST) == sum(g["oppose"]["people"] for g in x["groups"])
+    # The lines name only what was asked for; support and undecided are in each row beside it.
+    assert "support 6" not in _lines(x) and all({"support", "undecided"} <= set(g) for g in x["groups"])
+    unset = Toolbox(tb.store, [Program(rb.NS, rb.COMMITTEE_ID, ("Northside", "Eastside", "Harbor"), survey=Survey(
+        ra.SUPPORT, support=("Strong support", "Lean support")))], tb.config)
+    with pytest.raises(ToolInputError, match="Nobody has set which answers to Mayor support mean oppose, so ask about its answers by name: "):
+        await ask(unset, question="Mayor support", answer=word)
+    assert ", oppose" not in _lines(await ask(unset, question="Mayor support"))
+
+
+async def test_weeks_follow_support_and_opposition(tb):
+    x = await ask(tb, question="Mayor support", group_by="week")
+    assert [m["answer"] for m in x["weeks"]] == ["support", "undecided", "oppose"]
+    assert "Harbor, support by week: " in _lines(x) and "Harbor, oppose by week: " in _lines(x)
+    assert "undecided by week: " not in _lines(x) and x["weeks_note"] == "undecided by week is in weeks too."
+    assert _lines(x).count("different people on different turf") == 1
 
 
 async def test_weeks_and_which_office_is_moving(tb):
@@ -228,7 +251,9 @@ async def test_the_two_asks_are_never_added(tb):
     u = x["counted"]["undecided_at_first"]
     assert (u["people"], u["asked_again"], u["moved_to_support"], u["stayed_undecided"]) == (
         first, len(rows), tr.gave(rows, tr.SUPPORTS), tr.gave(rows, tr.UNSURE))
-    assert u["went_elsewhere"] == u["asked_again"] - u["moved_to_support"] - u["stayed_undecided"]
+    assert u["moved_to_oppose"] == tr.gave(rows, tr.AGAINST) > 0
+    assert u["went_elsewhere"] == u["asked_again"] - u["moved_to_support"] - u["moved_to_oppose"] - u["stayed_undecided"]
+    assert f"{u['moved_to_oppose']} moved to oppose, " in _lines(x)
     assert x["counted"]["people_who_answered"] == len(tr.answers(ra.SECOND)) != first
     # Strong support is an answer to both; alone, it means the first ask.
     assert (await ask(tb, answer="Strong support"))["counted"]["question"] == "Mayor support"
@@ -343,7 +368,7 @@ async def test_two_programs_and_two_scales_stay_apart(tb):
     ({"question": "vo"}, "could be 2 questions: Vote plan .*Volunteer.*Ask which one"),
     ({"question": "Ride to vote"}, "there is an activist code Ride to vote. Use activist_codes_applied"),
     ({"question": "Potholes"}, "No survey question is called 'Potholes'. The questions in this data"),
-    ({"question": "Mayor support", "answer": "oppose"}, "could be 2 answers: Lean oppose .*; Strong oppose"),
+    ({"question": "Mayor support", "answer": "strong"}, "could be 2 answers: Strong support .*; Strong oppose"),
     ({"question": "Mayor support", "answer": "Maybe"}, "has no answer called 'Maybe'"),
     ({"answer": "Yes"}, "is an answer to 2 questions: Yard sign; Volunteer"),
     ({"question": "Yard sign", "answer": "support"}, "mean support")])
@@ -851,7 +876,7 @@ async def test_where_the_precinct_says_whose_a_door_is_a_canvasser_isnt_called_o
     try:
         tb = Toolbox(store, demo_programs(), Config(audit_log=None))
         x = await survey_results(tb, **ALL | NS, question="Mayor support", group_by="person")
-        assert "- Priya S.: support 97% (131 of 135 people), undecided 1% (2)" in x["answer_lines"] and x["groups"][0]["office"] is None
+        assert "- Priya S.: support 97% (131 of 135 people), undecided 1% (2), oppose 1% (1)" in x["answer_lines"] and x["groups"][0]["office"] is None
         for tool, kw in ((conversations_without_answers, {}), (activist_codes_applied, {"group_by": "person"})):
             assert "no office" not in " ".join((await tool(tb, **ALL | NS, **kw))["answer_lines"])
         # The few with no precinct in VAN are in no office. What those canvassers have in an office is compared there.
@@ -933,7 +958,7 @@ async def test_asked_again_is_said_without_a_support_setting(small):
 async def test_answers_given_as_often_as_each_other_are_both_named(small):
     tb = _scripts(small, [(8, "Issue", [(5, "Roads"), (6, "Taxes")])], q8=[5] * 20 + [6] * 20)
     (issue,) = (await survey_results(tb, "2026-10-05"))["counted"]["questions"]
-    assert [(a["answer"], a["people"]) for a in issue["top_answers"]] == [("Roads", 20), ("Taxes", 20)]
+    assert issue["answers"] == {"Roads": 20, "Taxes": 20}
 
 
 # -- records that were taken back, show too little, or are from a shared list ------------------------------

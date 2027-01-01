@@ -40,7 +40,7 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS contacts (
@@ -228,6 +228,9 @@ _SHARED = ("record_id", "van_id", "contact_id", "recorded_by", "committee_id", "
            "input_type_id", "contact_type_id", "change_type_id", "deleted", "extra", "pull_id", "pulled_at")
 
 
+T = TypeVar("T")
+
+
 def _pulls(resource: str) -> str:
     return "answer_pulls" if resource in ANSWER_TABLES else "pulls"
 
@@ -264,7 +267,8 @@ class Store:
         self.demo_today: str | None = row[0] if row else None
 
     def close(self) -> None:
-        self.db.close()
+        with self.lock:
+            self.db.close()
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
@@ -291,6 +295,14 @@ class Store:
 
     def today(self) -> str:
         return self.now()[:10]
+
+    def version(self) -> tuple[int, int] | None:
+        """Different after anything in the database changes, by this connection or another process, such as a pull. None
+        inside a save that isn't finished: what it reads could still be undone."""
+        with self.lock:
+            if self._in_tx:
+                return None
+            return self.db.execute("PRAGMA data_version").fetchone()[0], self.db.total_changes
 
     def rows(self, sql: str, *params: Any) -> list[dict[str, Any]]:
         return [dict(r) for r in self.tuples(sql, *params)]
@@ -573,3 +585,29 @@ class Store:
             self.add_exclusion(e)
         for g in side.get("goals", []):
             self.add_goal(g)
+
+
+class Kept:
+    """What a page works out from every raw row, kept until the database changes, so a click that changes nothing doesn't
+    count it all again. A count is still never saved: any change, however small, drops everything worked out before it."""
+
+    def __init__(self, store: Store) -> None:
+        self.store = store
+        self.lock = threading.Lock()
+        self.locks: dict[Any, threading.Lock] = {}
+        self.got: dict[Any, tuple[tuple[int, int] | None, Any]] = {}
+
+    def __call__(self, key: Any, make: Callable[[], T]) -> T:
+        """What `make` gives, from before if nothing has changed since. It's shared by every page, so nobody changes it."""
+        if self.store.version() is None:
+            return make()
+        with self.lock:
+            one = self.locks.setdefault(key, threading.Lock())
+        with one:                                   # two clicks at once count once
+            version = self.store.version()          # before the reads: a change during them makes this one old
+            had = self.got.get(key)
+            if had and had[0] == version:
+                return had[1]
+            made = make()
+            self.got[key] = version, made
+            return made

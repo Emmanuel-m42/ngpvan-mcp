@@ -233,6 +233,9 @@ def test_the_settings_are_read():
     ({"programs": [PROGRAM | {"survey": {"support_question": "Q", "support": "Yes"}}]}, "is a list of answers"),
     ({"programs": [PROGRAM | {"survey": {"support_question": "Q", "support": ["Yes"], "undecided": ["yes"]}}]}, "both support and undecided"),
     ({"programs": [PROGRAM | {"survey": {"support_question": "Q", "support": ["1 - Yes"], "undecided": ["Yes"]}}]}, "both support and undecided"),
+    ({"programs": [PROGRAM | {"survey": {"support_question": "Q", "support": ["Yes"], "oppose": ["yes"]}}]}, "both support and oppose"),
+    ({"programs": [PROGRAM | {"survey": {"support_question": "Q", "undecided": ["Maybe"], "oppose": ["maybe"]}}]}, "both undecided and oppose"),
+    ({"programs": [PROGRAM | {"survey": {"oppose": ["No"]}}]}, "needs support_question"),
     ({"programs": [PROGRAM | {"codes": {"A": {"group": "G"}}}]}, "is written like"),
     ({"programs": [PROGRAM | {"codes": {"A": "One", "B": "one"}}]}, "have the same label")])
 def test_a_wrong_setting_is_one_plain_line(data, says):

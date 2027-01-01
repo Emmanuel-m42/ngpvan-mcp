@@ -34,7 +34,7 @@ from .config import Config
 from .facts import Facts, plan_setup
 from .privacy import display_name
 from .programs import Program
-from .names import Namer, plural, signed, strip_tag
+from .names import Namer, plural, signed, strip_tag, whom
 from .roster import LEFT_OUT, NOT_COUNTED, RULE_SET, RULE_TEXT, Attributed, DecisionError
 from .store import ANSWER_TABLES, CODES, SURVEY, Store
 from .strays import tidy
@@ -509,9 +509,9 @@ def _one_person(tb: Toolbox, p: Program, asked: str, start: str, end: str, group
     lines = [f"{name}{_span(start, end)}: " + (f"{plural(c['doors'], 'door')}, {plural(c['contacts'], 'contact')} "
                                               f"({c['contact_rate']:.1%})." if counted else "no doors counted.")]
     if len(by) == 1:
-        lines.append(f"{'It counts' if c['doors'] == 1 else 'They count'} for {next(iter(by))}.")
+        lines.append(f"{'It counts' if c['doors'] == 1 else 'They count'} for {next(iter(by)) or 'no office yet'}.")
     elif by:
-        lines.append(pc.and_([f"{k} {'counts' if k == 1 else 'count'} for {o}" for o, k in by.most_common()]) + ".")
+        lines.append(pc.and_([f"{k} {'counts' if k == 1 else 'count'} for {o or 'no office yet'}" for o, k in by.most_common()]) + ".")
     if counted and (target := p.doors_per_canvasser_day):
         worked = len({a.row["canvass_date"] for a in counted})
         lines.append(f"{p.name}'s goal is {target} doors a day for each canvasser." if start == end else
@@ -532,7 +532,7 @@ def _one_person(tb: Toolbox, p: Program, asked: str, start: str, end: str, group
             a.office == o and a.placement not in (pc.UNPLACED, pc.NOT_LOOKED_UP) for a in counted)]
     result = {"program": p.name, "person": name, "van_user_ids": sorted(uids), "office_of_their_account": who["office"],
               "dates": {"from": start, "to": end}, "answer_lines": lines,
-              "counted": c | {"for_office": dict(by.most_common())},
+              "counted": c | {"for_office": {o or "no office yet": k for o, k in by.most_common()}},
               "not_counted": {k: len(v) for k, v in apart.items() if v}, "left_out": {k: len(v) for k, v in left.items() if v},
               **why, **({"precincts": where} if where else {}), "roster_review": review,
               "note": f"Everything here is {name}'s alone, whichever office got the doors. The rest of the program isn't in it.",
@@ -653,14 +653,13 @@ def _pace_lines(p: Program, start: str, end: str, rows: list[dict[str, Any]], no
     behind, rest = [x for x in rows if x["behind_pace"]], [x for x in rows if not x["behind_pace"]]
     when = _span(start, end).lstrip(", ")
     when = when[0].upper() + when[1:]
-    name = lambda x: x["person"] or f"person {x['person_id']}"  # noqa: E731
     lines = [f"{p.name}'s goal is {target} doors a day for each canvasser. {when}, " + (
         "nobody has doors counted." if not rows else
         f"{len(behind) or 'none'} of the {plural(len(rows), 'person', 'people')} who knocked "
         f"{'was' if len(behind) == 1 else 'were'} under it{':' if behind else '.'}")]
     for x in behind[:show]:
         out = x.get(pc.OUT_BUCKET)
-        lines.append(f"- {name(x)}, {x['office']}: {_a_day(x['doors'], x['days_worked'], target)} a day "
+        lines.append(f"- {whom(x)}: {_a_day(x['doors'], x['days_worked'], target)} a day "
                      f"({plural(x['doors'], 'door')} in {plural(x['days_worked'], 'day')}"
                      + (f", not counting {out} out of target precinct" if out else "") + ")")
     if len(behind) > show:
@@ -669,7 +668,7 @@ def _pace_lines(p: Program, start: str, end: str, rows: list[dict[str, Any]], no
         avg = _a_day(sum(x["doors"] for x in rest), sum(x["days_worked"] for x in rest), target)
         who = "Everyone together" if not behind else "The other person" if len(rest) == 1 else f"The other {len(rest)}"
         lines.append(f"{who} averaged {avg} a day.")
-    if idle := [f"{name(x)}, {x['office']}" for x in none if x["van_user_ids"]]:
+    if idle := [whom(x) for x in none if x["van_user_ids"]]:
         lines.append(f"No doors counted for {pc.and_(idle[:show])}" + (f", and {len(idle) - show} more" if len(idle) > show else "") + ".")
     return lines
 

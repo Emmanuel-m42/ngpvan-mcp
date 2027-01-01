@@ -49,8 +49,10 @@ def test_an_office_shows_only_its_own_people_page_and_strays(web):
     body = _main(east)
     assert _picked(east) == ["Eastside"] and "--oc:#b5532a" in east
     assert "Is Dana yours?" in body and "Lena Voss" in body and "Open Eastside's account page" in body
-    assert not any(x in body for x in ("Is Jamie yours?", "Ruth Bellamy", "Open Harbor's", "Click here to see a demo"))
-    assert body.index("Is Dana yours?") < body.index("Open Eastside's") < body.index("Eastside <small>8<")
+    assert not any(x in body for x in ("Is Jamie yours?", "Ruth Bellamy", "Open Harbor's", "each office's page"))
+    # how accounts are made is told on an office's tab too, with the demo of the tool that makes them
+    assert (body.index("Is Dana yours?") < body.index("Eastside's canvasser accounts are made on its own page") < body.index("1. Made")
+            < body.index("Open Eastside's") < body.index("Click here to see a demo") < body.index("Eastside <small>8<"))
     harbor = _main(c.get("/p/0/roster?office=Harbor").text)
     assert "Walking with your people" not in harbor and "Harbor <small>9<" in harbor
     found = _main(c.get("/p/0/roster?office=Harbor&q=Dana").text)                # the search still finds everyone
@@ -114,10 +116,11 @@ def test_an_office_that_isnt_one_shows_all_of_them(web, asked):
 
 
 def test_someone_with_no_likely_office_is_never_hidden_quietly(web, monkeypatch):
-    c, _ = web
+    c, review = web
     real = strays.find
     assert "with no likely office" not in c.get("/p/0/roster?office=Harbor").text
     monkeypatch.setattr(strays, "find", lambda *a: {u: replace(s, office=None) if u == 48801 else s for u, s in real(*a).items()})
+    review.kept.got.clear()                 # the data is the same: only what reads it changed
     assert "Is Jamie yours?" in c.get("/p/0/roster").text
     for office in ("Northside", "Eastside"):
         body = _main(c.get(f"/p/0/roster?office={office}").text)
@@ -157,6 +160,8 @@ def test_picking_an_office_in_the_browser(web):
         pg.wait_for_selector("text=Is Dana yours?")
         pg.wait_for_function("() => location.search==='?office=Eastside'")
         assert on() == "Eastside" and pg.evaluate("poured") == 1
+        line = lambda s: pg.locator(s).evaluate("e => getComputedStyle(e).borderTopColor")  # noqa: E731
+        assert line("nav.tabs a.on") == line(".otabs") == "rgb(181, 83, 42)"        # one outline, in the picked office's colour
         pg.click("nav.tabs a[data-tab=results]")
         pg.wait_for_selector("main.results")
         pg.wait_for_function("() => location.href.endsWith('/results?office=Eastside')")
@@ -168,7 +173,7 @@ def test_picking_an_office_in_the_browser(web):
         assert on() == "Harbor" and pg.locator("text=Lena Voss").count() == 0
         pg.click("nav.tabs a[data-tab=chat]")                                      # Chat has no tabs, and Results finds the pick again
         pg.wait_for_selector("main.chat")
-        assert pg.locator(".otabs").count() == 0
+        assert pg.locator(".otabs").count() == 0 and line("nav.tabs a.on") == "rgb(13, 139, 139)"
         pg.click("nav.tabs a[data-tab=results]")
         pg.wait_for_selector("main.results")
         pg.wait_for_selector(".otabs")
@@ -196,5 +201,5 @@ def test_picking_an_office_in_the_browser(web):
             box = pg.locator(".otab.on").bounding_box()
             assert box["x"] >= 0 and box["x"] + box["width"] <= width + 1, box
             assert pg.evaluate("document.documentElement.scrollWidth") == width
-            assert box["height"] == (54 if width == 390 else 56)
+            assert box["height"] == 38
         b.close()

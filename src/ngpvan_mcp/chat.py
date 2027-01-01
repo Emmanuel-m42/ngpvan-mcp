@@ -16,11 +16,14 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import os
 import re
 import secrets
 import threading
 import time
+import traceback
+from calendar import month_abbr, month_name
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -32,6 +35,8 @@ from mcp import Client
 
 from .accounts import how_added
 from .audit import AuditLog
+from .bullets import bullets
+from .charts import Chart, chart_or_none
 from .config import Config
 from .evals.agent import CHAT_SYSTEM, OpenAIChat, mcp_tools, next_step
 from .flow import page_link, stray_row, warning_card
@@ -43,6 +48,8 @@ from .server import CHAT_INSTRUCTIONS, build_server, expected_words
 from .store import Store
 from .strays import tidy
 from .tools import Toolbox, record_roster_decision
+
+log = logging.getLogger(__name__)
 
 MODEL = "deepseek-flash"
 MODEL_LABEL = "DeepSeek V4.1 Flash"
@@ -90,6 +97,13 @@ If the roster isn't set up, say so first and offer the standard setup in one lin
 record_roster_decision with action=rule and its prefix.
 The page prints each of precincts.warnings under your answer, with what to do. There is nothing to decide or record
 about them: doors out of target precinct count once their precinct is on an office's list in the precinct tracker, the program's own spreadsheet.
+The page draws a chart over your answer from the tool's result whenever there is something to compare: offices, days, weeks,
+canvassers, precincts, answers or codes. Asked for a chart, a graph or to see it, call the tool with those numbers again, with group_by when
+they want things side by side, and answer as usual. Never draw one in text and never say you can't.
+A chart by office, person, day, week or precinct already has every row with its number, so never write the rows out, one to a line
+or all in a sentence: give the answer_lines, then only what the question asked that the rows don't show, if anything.
+Asked which office, person or day did best or had the most, go by doors unless they said contacts or rate: read every row, then
+say which one and its number in one sentence. Add no other most, highest or lowest they didn't ask for.
 They read this on a phone. When a result has answer_lines, your answer is those lines, word for word, one to a line (say_first
 goes above them if there is one). Stop there unless they asked for more than the lines say. Asked about one
 person's doors, call program_results with person set: its lines are that person's. Asked about one
@@ -587,7 +601,13 @@ class Chat:
             calls = (f"<details class=calls><summary>Tools it called ({len(it.calls)})</summary>{''.join(rows)}"
                      "</details>")
         took = f'<small class=took>{it.seconds:.0f} s</small>' if it.seconds else ""
-        return f'<div class="msg bot">{_md(it.text, [c["name"] for c in it.calls], n, self.programs[n].account_pages.values(), self.programs[n].tracker_link)}{self.render_because(n, it)}{calls}{took}</div>'
+        p = self.programs[n]
+        words = lambda text: _md(text, [c["name"] for c in it.calls], n, p.account_pages.values(), p.tracker_link)  # noqa: E731
+        charts, rest, shown = _charted(it)
+        body = "".join(c.html for c in charts) + (words(rest) if rest.strip() or not charts else "")
+        if shown:
+            body += f"<details class=nums><summary>The same numbers in words</summary>{words(shown)}</details>"
+        return f'<div class="msg bot{" charted" if charts else ""}">{body}{self.render_because(n, it)}{calls}{took}</div>'
 
     def _full(self, uid: int) -> str | None:
         """A roster person's full name, for the page; the model gets the privacy policy's."""
@@ -677,6 +697,120 @@ def _pretty(text: str, limit: int = 4000) -> str:
     return out if len(out) <= limit else out[:limit] + "\n... (cut here on the page; the model saw all of it)"
 
 
+def _plain(line: str) -> str:
+    return " ".join(line.replace("**", "").strip().lstrip("-*\u2022 ").split()).casefold()
+
+
+# A heading that only says what its rows are has no word but these and the chart's own names.
+HEADING_WORDS = frozenset(
+    "a all an and answer answered answers are asked at breakdown breaks broken by canvasser canvassers code codes contact contacts count counts "
+    "day days did door doors down each every for from goal had has have here how in is it knocked number numbers of office offices on one "
+    "oppose opposed opposing opposition over people per percent person precinct precincts program rate results said same share shares show "
+    "shows split support survey table that the their these this to total under undecided was week weeks were who with".split())
+_MONTH = "|".join(x for m in range(1, 13) for x in (month_name[m], month_abbr[m])) + "|Sept"
+_DATES = re.compile(rf"\b({_MONTH})\.? (\d+)(?:\s*(?:to|through|-|\u2013)\s*(?:({_MONTH})\.? )?(\d+))?\b(?:,? 20\d\d\b)?", re.IGNORECASE)
+# In a sentence over or under some rows: these are rows the chart may not have counted.
+UNCOUNTED = re.compile(r"\b(?:not?|never|none|neither|nor|without|out of|outside|off|left out|uncounted|exclud\w*|except|too few|review\w*|rolled back|"
+                       r"training)\b|n['\u2019]t\b", re.IGNORECASE)
+# A sentence about the rows over it, or the ones under it. "These counts cover the roster's accounts only" says nothing against them.
+ABOUT_THEM = re.compile(r"(?!(?:\w+\s+){1,4}covers?\b)(?:these|those|they|none|neither|both|all (?:of )?(?:these|those|them))\b", re.IGNORECASE)
+ABOVE = re.compile(r"(?!(?:\w+\s+){1,4}covers?\b).*\b(?:above|these|those)\b", re.IGNORECASE)
+LOOKS_DOWN = re.compile(r"(?!(?:\w+\s+){1,4}covers?\b).*\b(?:these|those|below|following)\b", re.IGNORECASE)
+BULLET = re.compile(r"\s*(?:[-*\u2022]|\d+[.)])\s")
+
+
+def _only(text: str, known: frozenset[str]) -> bool:
+    """Whether a line has nothing in it but known words, numbers and plain punctuation: not even a footnote's star."""
+    text = re.sub(r"['\u2019]s\b", "", text.casefold())
+    found = re.findall(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)*", text)
+    left = re.sub(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)*|\d+", "", text)
+    return known.issuperset(found) and not left.strip(" .,:;()%&/-\u2013\u2014")
+
+
+def _only_a_title(line: str, charts: list[Chart]) -> bool:
+    """Whether a heading says nothing but what its rows are: "By office, Oct 12 to 16:", and not "Out of target precinct:". Its
+    only numbers are the chart's own dates."""
+    def left(c: Chart) -> str:
+        own = lambda m: {f"{m[1][:3]} {m[2]}".casefold(), f"{(m[3] or m[1])[:3]} {m[4] or m[2]}".casefold()} <= c.days  # noqa: E731
+        return _DATES.sub(lambda m: "" if own(m) else m[0], _plain(line).strip("#*_ "))
+    return any(not re.search(r"\d", x) and _only(x, HEADING_WORDS | c.words) for c in charts for x in [left(c)])
+
+
+@dataclass
+class _Part:
+    """Some lines of an answer that go together: a heading or a sentence, and the rows under it."""
+
+    title: int | None = None                                # the heading, which folds away only with everything under it
+    lines: list[int] = field(default_factory=list)
+    keep: bool = False                                      # the heading says something the chart doesn't, so all of it stays
+
+
+def _charted(it: Item) -> tuple[list[Chart], str, str]:
+    """The charts for an answer, the words that stay beside them, and the words they already show, which fold away. A fault in
+    sorting them out never costs anyone the answer: then it's all words, with no chart."""
+    try:
+        return _sorted_out(it)
+    except Exception as exc:
+        at = traceback.extract_tb(exc.__traceback__)[-1]
+        log.error("No chart beside an answer: %s in %s, line %s", type(exc).__name__, at.name, at.lineno)
+        return [], it.text, ""
+
+
+def _sorted_out(it: Item) -> tuple[list[Chart], str, str]:
+    """`_charted`, when nothing goes wrong. Only the tool's own lines fold away, and a heading with nothing else under it. What a
+    model put in its own words stays in sight, even when it repeats a row: it may say something the chart doesn't.
+
+    A chart is for a result the answer was read from: one whose lines are in it. An answer in the model's own words gets
+    the last survey result it asked for."""
+    every = it.text.splitlines()
+    lines = {i: _uncite(x, [c["name"] for c in it.calls]) for i, x in enumerate(every) if x.strip()}
+    if not lines:       # a model that said nothing
+        return [], it.text, ""
+    said = {_plain(x) for x in lines.values()}
+    made: dict[str, Chart] = {}
+    for c in it.calls:
+        if not c["is_error"] and (got := chart_or_none(c["name"], _json(c["result"]))):
+            made.setdefault(got.html, got)
+    used = [c for c in made.values() if said & {_plain(x) for x in c.lines}]
+    if not used and it.calls and (last := chart_or_none(it.calls[-1]["name"], _json(it.calls[-1]["result"]))):
+        used = [last]
+    shown, told = {_plain(x) for c in used for x in c.covers}, {_plain(x) for c in used for x in c.lines}
+    exact = {i for i, x in lines.items() if _plain(x) in shown}
+    names = frozenset().union(*(c.words for c in used))
+    parts, deep = [_Part()], [len(x) - len(x.lstrip()) for x in lines.values()]
+    for (i, x), here, after in zip(lines.items(), deep, [*deep[1:], 0], strict=True):
+        now, text, bullet = parts[-1], _plain(x).strip("*_ "), BULLET.match(x) is not None
+        about = UNCOUNTED.search(text) is not None
+        # A heading ends in a colon, or is a line that doesn't end like a sentence, or a bullet with others under it.
+        opens = after > here if bullet else not text.rstrip("\"\u201d)").endswith((".", "!", "?"))
+        if i not in exact and (text.endswith(":") or opens):
+            # Under "Not counted:", a bullet that is a heading too, or an office's name alone, is still part of it.
+            under = now.keep and (bullet or _only(text.strip("#*_ :"), names))
+            parts.append(_Part(i, [], under or text not in told and not _only_a_title(x, used)))
+            continue
+        plain = text in told or _only_a_title(x, used)
+        if not plain and ABOUT_THEM.match(text):                # "Those don't count." after the rows, or "They were thrown away."
+            now.keep = True
+        elif not plain and about and ABOVE.match(text):         # "The above don't count.", with other lines in between or not
+            for p in reversed(parts):
+                p.keep = True
+                if p.lines:
+                    break
+        if bullet or i in exact and not (now.keep and now.lines):
+            now.lines.append(i)
+        elif i in exact:
+            parts.append(_Part(None, [i]))
+        else:
+            # A sentence over the rows holds them when it's about what isn't counted, or is about them and more than a heading.
+            down = not plain and LOOKS_DOWN.match(re.split(r"(?<=[.!?])\s+", text)[-1]) is not None
+            parts.append(_Part(None, [], about and text not in told or down))
+    folds: set[int] = set()
+    for p in parts:
+        fold = [i for i in p.lines if i in exact and not p.keep]
+        folds |= {*fold, *([p.title] if p.title is not None and fold and fold == p.lines else [])}
+    return (used, "\n".join(x for i, x in enumerate(every) if i not in folds), "\n".join(every[i] for i in sorted(folds)))
+
+
 def _uncite(text: str, tools: list[str]) -> str:
     """Drop a citation like "(program_results)" the model added anyway: the box under the answer lists the tools."""
     for nm in tools:
@@ -694,7 +828,7 @@ def _short_day(day: str) -> str:
 
 def _md(text: str, tools: list[str] | None = None, n: int | None = None, pages: Iterable[str] = (),
         tracker: str = "") -> str:
-    """Light markdown as safe HTML: paragraphs, bullet and numbered lists, **bold**, `code`, tool names, and a
+    """Light markdown as safe HTML: paragraphs, bullet and numbered lists (see bullets.py), **bold**, `code`, tool names, and a
     mention of the Roster or Results tab as a link that switches to it, and "the tracker" as a link to it. The offices'
     account pages and the tracker, from the settings, are the only addresses that become links: a model's own never do."""
     pages = [*pages, *([tracker] if tracker else [])]
@@ -745,7 +879,12 @@ def _md(text: str, tools: list[str] | None = None, n: int | None = None, pages: 
         if not t:
             continue
         h = re.match(r"^#{1,6}\s+(.*)", t)
-        out.append(f"<p><b>{inline(h.group(1))}</b></p>" if h else f"<p>{inline(t)}</p>")
+        if h:
+            out.append(f"<p><b>{inline(h.group(1))}</b></p>")
+            continue
+        for block in bullets(t):        # a line that runs through names and numbers is a list, whoever wrote it
+            out.append(f"<p>{inline(block)}</p>" if isinstance(block, str)
+                       else f"<ul>{''.join(f'<li>{inline(x)}</li>' for x in block)}</ul>")
     if lst:
         out.append(f"</{lst}>")
     return "".join(out) or "<p class=muted>(no answer)</p>"
