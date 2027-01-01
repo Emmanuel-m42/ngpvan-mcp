@@ -6,6 +6,7 @@ from collections import defaultdict
 from functools import cache
 
 from ngpvan_mcp.demo import riverbend as rb
+from ngpvan_mcp.demo.fake_van import FakeVan
 
 
 @cache
@@ -36,3 +37,24 @@ def test_about_one_in_ten_people_attempted_is_reached_and_nobody_twice_on_a_list
     assert 0.08 < sum(r["ResultID"] == 14 for r in rows) / len(rows) < 0.12
     for v in _days().values():
         assert len({r["VanID"] for r in v}) == len(v)
+
+
+def _changeable(x, found):
+    """Every dict and list in it, by identity."""
+    if isinstance(x, (dict, list)) and id(x) not in found:
+        found[id(x)] = x
+        for y in x.values() if isinstance(x, dict) else x:
+            _changeable(y, found)
+    return found
+
+
+def test_each_fake_van_has_the_whole_data_and_shares_none_of_it():
+    """A test changes its VAN's records as it likes, and no other VAN, nor the demo's own tables, changes with it."""
+    one, two = FakeVan().data, rb.committee_data()
+    assert one == two == rb._build()
+    mine, tables = _changeable(one, {}), {}
+    for table in (rb.CONTACT_TYPES, rb.INPUT_TYPES, rb.RESULT_CODES, rb.CHANGE_TYPES):
+        _changeable(table, tables)
+    assert len(mine) > 50_000 and not mine.keys() & _changeable(two, {}).keys() and not mine.keys() & tables.keys()
+    given = {"resources": ["ContactHistory"], "records": [{}]}
+    assert FakeVan(given).data == given and FakeVan(given).data["records"][0] is not given["records"][0]
