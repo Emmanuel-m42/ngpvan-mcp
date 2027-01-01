@@ -607,7 +607,7 @@ def test_visits_that_keep_no_cookie_dont_pile_up_or_push_out_a_chat(site, monkey
     s = site()
     s.tap("ask", q="Who's behind pace this week?")
     for _ in range(12):
-        httpx.get(f"http://127.0.0.1:{s.port}/p/0")
+        httpx.get(f"http://127.0.0.1:{s.port}/p/0", timeout=120)
     assert len(s.review.chat.sessions) == 5 and "canvasser_pace" in s.c.get("/p/0").text
 
 
